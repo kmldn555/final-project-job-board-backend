@@ -65,6 +65,10 @@ export const verifyEmailSchema = z.object({
 export const resendVerificationSchema = z.object({
   email: z.email("Format email tidak valid"),
 });
+export const googleLoginSchema = z.object({
+  idToken: z.string().min(1, "Google ID Token wajib diisi"),
+});
+export type GoogleLoginInput = z.infer<typeof googleLoginSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type VerifyEmailInput = z.infer<typeof verifyEmailSchema>;

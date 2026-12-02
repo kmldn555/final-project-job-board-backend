@@ -2,26 +2,17 @@ import argon2 from "argon2";
 import jwt from "jsonwebtoken";
 import { prisma } from "../lib/prisma.js";
 import type {
+  GoogleLoginInput,
   LoginInput,
   RegisterInput,
 } from "../validations/auth.validation.js";
-import { randomBytes } from "node:crypto";
 import { ApiError } from "../utils/api-error.js";
 import { generateToken, hashToken } from "../utils/token.js";
 import { sendEmail } from "../lib/mailer.js";
 import { verificationEmailTemplate } from "../utils/email-template.js";
+import { googleClient, googleClientId } from "../utils/google.js";
+import { createCompanySlug } from "../utils/slug.js";
 
-const createCompanySlug = (companyName: string) => {
-  const baseSlug = companyName
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
-
-  const uniqueSuffix = randomBytes(3).toString("hex");
-
-  return `${baseSlug}-${uniqueSuffix}`;
-};
 export const registerService = async (body: RegisterInput) => {
   const email = body.email.trim().toLowerCase();
 
@@ -285,6 +276,11 @@ export const verifyEmailService = async (token: string) => {
 export const resendVerificationService = async (email: string) => {
   const normalizedEmail = email.trim().toLowerCase();
 
+  const genericResponse = {
+    message:
+      "If the account requires verification, a verification email will be sent.",
+  };
+
   const user = await prisma.user.findUnique({
     where: {
       email: normalizedEmail,
@@ -298,16 +294,134 @@ export const resendVerificationService = async (email: string) => {
   });
 
   if (!user || user.isEmailVerified || user.status !== "ACTIVE") {
-    return {
-      message:
-        "If the account requires verification, a verification email will be sent.",
-    };
+    return genericResponse;
+  }
+
+  const now = new Date();
+
+  const oneMinuteAgo = new Date(now.getTime() - 60 * 1000);
+
+  const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
+
+  // Cek apakah email verifikasi dikirim dalam 60 detik terakhir
+  const recentToken = await prisma.userToken.findFirst({
+    where: {
+      userId: user.id,
+      type: "EMAIL_VERIFICATION",
+      createdAt: {
+        gte: oneMinuteAgo,
+      },
+    },
+  });
+
+  if (recentToken) {
+    return genericResponse;
+  }
+
+  // Hitung jumlah permintaan dalam satu jam terakhir
+  const recentTokenCount = await prisma.userToken.count({
+    where: {
+      userId: user.id,
+      type: "EMAIL_VERIFICATION",
+      createdAt: {
+        gte: oneHourAgo,
+      },
+    },
+  });
+
+  if (recentTokenCount >= 5) {
+    return genericResponse;
   }
 
   await sendVerificationEmail(user.id, user.email);
 
+  return genericResponse;
+};
+
+export const googleLoginService = async (body: GoogleLoginInput) => {
+  const ticket = await googleClient.verifyIdToken({
+    idToken: body.idToken,
+    audience: googleClientId,
+  });
+
+  const payload = ticket.getPayload();
+
+  if (!payload || !payload.sub || !payload.email) {
+    throw new ApiError("Invalid Google account", 401);
+  }
+
+  if (payload.email_verified !== true) {
+    throw new ApiError("Google email belum terverifikasi", 403);
+  }
+
+  const email = payload.email.toLowerCase();
+
+  // Cari akun berdasarkan Google ID
+  let user = await prisma.user.findUnique({
+    where: {
+      googleId: payload.sub,
+    },
+  });
+
+  if (user) {
+    if (user.deletedAt || user.status !== "ACTIVE") {
+      throw new ApiError("Akun tidak aktif", 403);
+    }
+
+    if (!user.isEmailVerified) {
+      throw new ApiError("Email belum terverifikasi", 403);
+    }
+  } else {
+    // Jangan otomatis menghubungkan akun manual berdasarkan email
+    const existingUser = await prisma.user.findUnique({
+      where: { email },
+    });
+
+    if (existingUser) {
+      throw new ApiError(
+        "Email sudah terdaftar. Silakan login menggunakan metode sebelumnya.",
+        409,
+      );
+    }
+
+    user = await prisma.user.create({
+      data: {
+        email,
+        googleId: payload.sub,
+        fullName: payload.name ?? null,
+        profilePic: payload.picture ?? null,
+        role: "USER",
+        isEmailVerified: true,
+      },
+    });
+  }
+
+  const jwtSecret = process.env.JWT_SECRET;
+
+  if (!jwtSecret) {
+    throw new Error("JWT_SECRET belum dikonfigurasi");
+  }
+
+  const token = jwt.sign(
+    {
+      userId: user.id.toString(),
+      role: user.role,
+      email: user.email,
+    },
+    jwtSecret,
+    { expiresIn: "1d" },
+  );
+
   return {
-    message:
-      "If the account requires verification, a verification email will be sent.",
+    message: "Google login successful",
+    token,
+    user: {
+      id: user.id.toString(),
+      fullName: user.fullName,
+      email: user.email,
+      role: user.role,
+      isEmailVerified: user.isEmailVerified,
+      profilePic: user.profilePic,
+    },
   };
 };

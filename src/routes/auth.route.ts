@@ -4,6 +4,7 @@ import {
   loginController,
   verifyEmailController,
   resendVerificationController,
+  googleLoginController,
 } from "../controllers/auth.controller.js";
 import { validate } from "../middlewares/validator.middleware.js";
 import {
@@ -11,6 +12,7 @@ import {
   loginSchema,
   verifyEmailSchema,
   resendVerificationSchema,
+  googleLoginSchema,
 } from "../validations/auth.validation.js";
 
 const authRoutes = express.Router();
@@ -27,4 +29,5 @@ authRoutes.post(
   validate(resendVerificationSchema),
   resendVerificationController,
 );
+authRoutes.post("/google", validate(googleLoginSchema), googleLoginController);
 export default authRoutes;
