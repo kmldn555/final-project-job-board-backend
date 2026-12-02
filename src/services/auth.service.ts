@@ -2,6 +2,7 @@ import argon2 from "argon2";
 import jwt from "jsonwebtoken";
 import { prisma } from "../lib/prisma.js";
 import type {
+  ForgotPasswordInput,
   GoogleLoginInput,
   LoginInput,
   RegisterInput,
@@ -424,4 +425,141 @@ export const googleLoginService = async (body: GoogleLoginInput) => {
       profilePic: user.profilePic,
     },
   };
+};
+
+export const forgotPasswordService = async (body: ForgotPasswordInput) => {
+  const email = body.email.toLowerCase().trim();
+
+  const genericResponse = {
+    message:
+      "Jika email terdaftar, instruksi reset password akan dikirim ke email tersebut.",
+  };
+
+  // 1. Cari akun berdasarkan email
+  const user = await prisma.user.findUnique({
+    where: { email },
+    select: {
+      id: true,
+      email: true,
+      status: true,
+      deletedAt: true,
+    },
+  });
+
+  // Jangan mengungkap apakah email terdaftar
+  if (!user || user.deletedAt || user.status !== "ACTIVE") {
+    return genericResponse;
+  }
+
+  // 2. Batasi pengiriman: minimal 60 detik antar-request
+  const now = new Date();
+
+  const recentToken = await prisma.userToken.findFirst({
+    where: {
+      userId: user.id,
+      type: "PASSWORD_RESET",
+      createdAt: {
+        gte: new Date(now.getTime() - 60 * 1000),
+      },
+    },
+  });
+
+  if (recentToken) {
+    return genericResponse;
+  }
+
+  // Maksimal 5 request dalam 1 jam
+  const requestCount = await prisma.userToken.count({
+    where: {
+      userId: user.id,
+      type: "PASSWORD_RESET",
+      createdAt: {
+        gte: new Date(now.getTime() - 60 * 60 * 1000),
+      },
+    },
+  });
+
+  if (requestCount >= 5) {
+    return genericResponse;
+  }
+
+  // 3. Pastikan URL frontend tersedia
+  const frontendUrl = process.env.FRONTEND_URL;
+
+  if (!frontendUrl) {
+    throw new Error("FRONTEND_URL belum dikonfigurasi");
+  }
+
+  // 4. Buat token dan simpan hash-nya
+  const resetToken = generateToken();
+  const tokenHash = hashToken(resetToken);
+  const expiresAt = new Date(now.getTime() + 60 * 60 * 1000);
+
+  await prisma.$transaction([
+    prisma.userToken.updateMany({
+      where: {
+        userId: user.id,
+        type: "PASSWORD_RESET",
+        usedAt: null,
+      },
+      data: {
+        usedAt: now,
+      },
+    }),
+    prisma.userToken.create({
+      data: {
+        userId: user.id,
+        tokenHash,
+        type: "PASSWORD_RESET",
+        expiresAt,
+      },
+    }),
+  ]);
+
+  // 5. Kirim email reset password
+  const resetUrl = `${frontendUrl.replace(/\/$/, "")}/reset-password?token=${resetToken}`;
+
+  try {
+    await sendEmail({
+      to: user.email,
+      subject: "Reset Your Job Board Password",
+      html: `
+        <div style="font-family: Arial, sans-serif; line-height: 1.6;">
+          <h2>Password Reset Request</h2>
+          <p>Kami menerima permintaan untuk mengatur ulang password akun Job Board kamu.</p>
+          <p>Klik tombol berikut untuk membuat password baru:</p>
+          <a
+            href="${resetUrl}"
+            style="
+              display: inline-block;
+              padding: 12px 20px;
+              background-color: #2563eb;
+              color: white;
+              text-decoration: none;
+              border-radius: 6px;
+            "
+          >
+            Reset Password
+          </a>
+          <p>Link ini hanya berlaku selama 1 jam dan hanya dapat digunakan satu kali.</p>
+          <p>Jika kamu tidak meminta reset password, abaikan email ini.</p>
+        </div>
+      `,
+    });
+  } catch (error) {
+    // Nonaktifkan token jika email gagal dikirim
+    await prisma.userToken.updateMany({
+      where: {
+        tokenHash,
+        usedAt: null,
+      },
+      data: {
+        usedAt: new Date(),
+      },
+    });
+
+    console.error("Failed to send password reset email:", error);
+  }
+
+  return genericResponse;
 };

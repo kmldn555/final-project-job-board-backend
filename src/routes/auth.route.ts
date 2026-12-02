@@ -5,6 +5,7 @@ import {
   verifyEmailController,
   resendVerificationController,
   googleLoginController,
+  forgotPasswordController,
 } from "../controllers/auth.controller.js";
 import { validate } from "../middlewares/validator.middleware.js";
 import {
@@ -13,6 +14,7 @@ import {
   verifyEmailSchema,
   resendVerificationSchema,
   googleLoginSchema,
+  forgotPasswordSchema,
 } from "../validations/auth.validation.js";
 
 const authRoutes = express.Router();
@@ -30,4 +32,9 @@ authRoutes.post(
   resendVerificationController,
 );
 authRoutes.post("/google", validate(googleLoginSchema), googleLoginController);
+authRoutes.post(
+  "/forgot-password",
+  validate(forgotPasswordSchema),
+  forgotPasswordController,
+);
 export default authRoutes;
