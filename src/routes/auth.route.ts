@@ -7,6 +7,8 @@ import {
   googleLoginController,
   forgotPasswordController,
   resetPasswordController,
+  refreshTokenController,
+  logoutController,
 } from "../controllers/auth.controller.js";
 import { validate } from "../middlewares/validator.middleware.js";
 import {
@@ -44,4 +46,6 @@ authRoutes.post(
   validate(resetPasswordSchema),
   resetPasswordController,
 );
+authRoutes.post("/refresh", refreshTokenController);
+authRoutes.post("/logout", logoutController);
 export default authRoutes;

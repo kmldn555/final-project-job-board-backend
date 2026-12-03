@@ -14,6 +14,7 @@ import { sendEmail } from "../lib/mailer.js";
 import { verificationEmailTemplate } from "../utils/email-template.js";
 import { googleClient, googleClientId } from "../utils/google.js";
 import { createCompanySlug } from "../utils/slug.js";
+import { createAuthSession } from "../utils/auth-session.js";
 
 export const registerService = async (body: RegisterInput) => {
   const email = body.email.trim().toLowerCase();
@@ -141,24 +142,12 @@ export const loginService = async (body: LoginInput) => {
     throw new ApiError("Akun tidak aktif", 403);
   }
 
-  // Generate JWT
-  const jwtSecret = process.env.JWT_SECRET;
-  if (!jwtSecret) {
-    throw new Error("JWT_SECRET belum dikonfigurasi");
-  }
-  const token = jwt.sign(
-    {
-      userId: user.id.toString(),
-      role: user.role,
-      email: user.email,
-    },
-    jwtSecret,
-    { expiresIn: "1d" },
-  );
+  const session = await createAuthSession(user);
 
   return {
     message: "Login successful",
-    token,
+    accessToken: session.accessToken,
+    refreshToken: session.refreshToken,
     user: {
       id: user.id.toString(),
       email: user.email,
@@ -398,25 +387,12 @@ export const googleLoginService = async (body: GoogleLoginInput) => {
     });
   }
 
-  const jwtSecret = process.env.JWT_SECRET;
-
-  if (!jwtSecret) {
-    throw new Error("JWT_SECRET belum dikonfigurasi");
-  }
-
-  const token = jwt.sign(
-    {
-      userId: user.id.toString(),
-      role: user.role,
-      email: user.email,
-    },
-    jwtSecret,
-    { expiresIn: "1d" },
-  );
+  const session = await createAuthSession(user);
 
   return {
     message: "Google login successful",
-    token,
+    accessToken: session.accessToken,
+    refreshToken: session.refreshToken,
     user: {
       id: user.id.toString(),
       fullName: user.fullName,
@@ -656,5 +632,150 @@ export const resetPasswordService = async (body: ResetPasswordInput) => {
 
   return {
     message: "Password berhasil diubah. Silakan login kembali.",
+  };
+};
+
+export const refreshTokenService = async (refreshToken: string) => {
+  if (!refreshToken) {
+    throw new ApiError("Refresh token required", 401);
+  }
+  // 1. Hash Refresh Token dari cookie
+  const tokenHash = hashToken(refreshToken);
+
+  // 2. Cari Refresh Token di database
+  const storedToken = await prisma.userToken.findUnique({
+    where: {
+      tokenHash,
+    },
+    include: {
+      user: {
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+          role: true,
+          status: true,
+          isEmailVerified: true,
+          profilePic: true,
+          deletedAt: true,
+        },
+      },
+    },
+  });
+
+  const now = new Date();
+
+  // 3. Validasi Refresh Token
+
+  if (
+    !storedToken ||
+    storedToken.type !== "REFRESH_TOKEN" ||
+    storedToken.usedAt !== null ||
+    storedToken.expiresAt <= now
+  ) {
+    throw new ApiError("Invalid or expired refresh token", 401);
+  }
+
+  // 4. Periksa status akun
+  const user = storedToken.user;
+
+  if (user.deletedAt || user.status !== "ACTIVE") {
+    throw new ApiError("Account is not active", 403);
+  }
+
+  // 5. Buat Access Token baru
+  const jwtSecret = process.env.JWT_SECRET;
+
+  if (!jwtSecret) {
+    throw new Error("JWT_SECRET belum dikonfigurasi");
+  }
+
+  const accessToken = jwt.sign(
+    {
+      userId: user.id.toString(),
+      role: user.role,
+      email: user.email,
+    },
+    jwtSecret,
+    { expiresIn: "15m" },
+  );
+
+  // 6. Buat Refresh Token baru
+  const newRefreshToken = generateToken();
+  const newTokenHash = hashToken(newRefreshToken);
+
+  const expiresAt = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+
+  // 7. Rotasi token dalam satu transaksi
+  await prisma.$transaction(async (tx) => {
+    const updatedToken = await tx.userToken.updateMany({
+      where: {
+        id: storedToken.id,
+        type: "REFRESH_TOKEN",
+        usedAt: null,
+        expiresAt: {
+          gt: now,
+        },
+      },
+      data: {
+        usedAt: now,
+      },
+    });
+
+    // Mencegah token lama digunakan dua kali
+    if (updatedToken.count !== 1) {
+      throw new ApiError("Invalid or expired refresh token", 401);
+    }
+
+    await tx.userToken.create({
+      data: {
+        userId: user.id,
+        tokenHash: newTokenHash,
+        type: "REFRESH_TOKEN",
+        expiresAt,
+      },
+    });
+  });
+
+  return {
+    message: "Token refreshed successfully",
+    accessToken,
+    refreshToken: newRefreshToken,
+    user: {
+      id: user.id.toString(),
+      fullName: user.fullName,
+      email: user.email,
+      role: user.role,
+      isEmailVerified: user.isEmailVerified,
+      profilePic: user.profilePic,
+    },
+  };
+};
+
+export const logoutService = async (refreshToken?: string) => {
+  // 1. Jika tidak ada Refresh Token, logout tetap dianggap berhasil
+  if (!refreshToken) {
+    return {
+      message: "Logout successful",
+    };
+  }
+
+  // 2. Hash Refresh Token
+  const tokenHash = hashToken(refreshToken);
+
+  // 3. Cabut Refresh Token dari database
+  await prisma.userToken.updateMany({
+    where: {
+      tokenHash,
+      type: "REFRESH_TOKEN",
+      usedAt: null,
+    },
+    data: {
+      usedAt: new Date(),
+    },
+  });
+
+  return {
+    message: "Logout successful",
   };
 };

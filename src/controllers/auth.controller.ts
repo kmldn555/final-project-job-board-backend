@@ -7,7 +7,10 @@ import {
   googleLoginService,
   forgotPasswordService,
   resetPasswordService,
+  refreshTokenService,
+  logoutService,
 } from "../services/auth.service.js";
+import { cookieOptions, setRefreshTokenCookie } from "../utils/cookie.js";
 
 export const registerController = async (req: Request, res: Response) => {
   const result = await registerService(req.body);
@@ -17,7 +20,11 @@ export const registerController = async (req: Request, res: Response) => {
 
 export const loginController = async (req: Request, res: Response) => {
   const result = await loginService(req.body);
-  res.status(200).send(result);
+  const { refreshToken, ...response } = result;
+
+  setRefreshTokenCookie(res, refreshToken);
+
+  res.status(200).send(response);
 };
 export const verifyEmailController = async (req: Request, res: Response) => {
   const result = await verifyEmailService(req.body.token);
@@ -34,7 +41,11 @@ export const resendVerificationController = async (
 export const googleLoginController = async (req: Request, res: Response) => {
   const result = await googleLoginService(req.body);
 
-  res.status(200).json(result);
+  const { refreshToken, ...response } = result;
+
+  setRefreshTokenCookie(res, refreshToken);
+
+  res.status(200).json(response);
 };
 export const forgotPasswordController = async (req: Request, res: Response) => {
   const result = await forgotPasswordService(req.body);
@@ -43,6 +54,33 @@ export const forgotPasswordController = async (req: Request, res: Response) => {
 };
 export const resetPasswordController = async (req: Request, res: Response) => {
   const result = await resetPasswordService(req.body);
+
+  res.status(200).json(result);
+};
+export const refreshTokenController = async (req: Request, res: Response) => {
+  const refreshToken = req.cookies?.refreshToken;
+
+  const result = await refreshTokenService(refreshToken);
+
+  const { refreshToken: newRefreshToken, ...response } = result;
+
+  setRefreshTokenCookie(res, newRefreshToken);
+
+  res.status(200).json(response);
+};
+
+export const logoutController = async (req: Request, res: Response) => {
+  const refreshToken = req.cookies?.refreshToken;
+
+  const result = await logoutService(refreshToken);
+
+  // Hapus Refresh Token dari browser
+  res.clearCookie("refreshToken", {
+    httpOnly: cookieOptions.httpOnly,
+    secure: cookieOptions.secure,
+    sameSite: cookieOptions.sameSite,
+    path: cookieOptions.path,
+  });
 
   res.status(200).json(result);
 };
