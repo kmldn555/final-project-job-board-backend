@@ -6,6 +6,7 @@ import {
   resendVerificationService,
   googleLoginService,
   forgotPasswordService,
+  resetPasswordService,
 } from "../services/auth.service.js";
 
 export const registerController = async (req: Request, res: Response) => {
@@ -37,6 +38,11 @@ export const googleLoginController = async (req: Request, res: Response) => {
 };
 export const forgotPasswordController = async (req: Request, res: Response) => {
   const result = await forgotPasswordService(req.body);
+
+  res.status(200).json(result);
+};
+export const resetPasswordController = async (req: Request, res: Response) => {
+  const result = await resetPasswordService(req.body);
 
   res.status(200).json(result);
 };

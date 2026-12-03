@@ -6,6 +6,7 @@ import type {
   GoogleLoginInput,
   LoginInput,
   RegisterInput,
+  ResetPasswordInput,
 } from "../validations/auth.validation.js";
 import { ApiError } from "../utils/api-error.js";
 import { generateToken, hashToken } from "../utils/token.js";
@@ -562,4 +563,98 @@ export const forgotPasswordService = async (body: ForgotPasswordInput) => {
   }
 
   return genericResponse;
+};
+
+export const resetPasswordService = async (body: ResetPasswordInput) => {
+  // 1. Hash token dari request
+  const tokenHash = hashToken(body.token);
+
+  // 2. Cari token di database
+  const userToken = await prisma.userToken.findUnique({
+    where: {
+      tokenHash,
+    },
+    include: {
+      user: {
+        select: {
+          id: true,
+          status: true,
+          deletedAt: true,
+        },
+      },
+    },
+  });
+
+  // 3. Pastikan token valid
+  if (
+    !userToken ||
+    userToken.type !== "PASSWORD_RESET" ||
+    userToken.usedAt !== null ||
+    userToken.expiresAt <= new Date()
+  ) {
+    throw new ApiError(
+      "Token reset password tidak valid atau sudah kedaluwarsa",
+      400,
+    );
+  }
+
+  // 4. Pastikan akun masih aktif
+  if (userToken.user.deletedAt || userToken.user.status !== "ACTIVE") {
+    throw new ApiError("Akun tidak aktif", 403);
+  }
+
+  // 5. Hash password baru
+  const hashedPassword = await argon2.hash(body.newPassword);
+
+  // 6. Simpan password dan tandai token sudah digunakan
+  const now = new Date();
+
+  await prisma.$transaction(async (tx) => {
+    const updatedToken = await tx.userToken.updateMany({
+      where: {
+        id: userToken.id,
+        type: "PASSWORD_RESET",
+        usedAt: null,
+        expiresAt: {
+          gt: now,
+        },
+      },
+      data: {
+        usedAt: now,
+      },
+    });
+
+    // Mencegah token digunakan dua kali secara bersamaan
+    if (updatedToken.count !== 1) {
+      throw new ApiError(
+        "Token reset password tidak valid atau sudah kedaluwarsa",
+        400,
+      );
+    }
+
+    await tx.user.update({
+      where: {
+        id: userToken.userId,
+      },
+      data: {
+        password: hashedPassword,
+      },
+    });
+
+    // Nonaktifkan token reset password lain yang belum digunakan
+    await tx.userToken.updateMany({
+      where: {
+        userId: userToken.userId,
+        type: "PASSWORD_RESET",
+        usedAt: null,
+      },
+      data: {
+        usedAt: now,
+      },
+    });
+  });
+
+  return {
+    message: "Password berhasil diubah. Silakan login kembali.",
+  };
 };

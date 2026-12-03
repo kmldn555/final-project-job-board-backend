@@ -71,9 +71,29 @@ export const googleLoginSchema = z.object({
 export const forgotPasswordSchema = z.object({
   email: z.email("Format email tidak valid"),
 });
+export const resetPasswordSchema = z
+  .object({
+    token: z.string().min(1, "Token wajib diisi"),
+    newPassword: z
+      .string()
+      .min(8, "Password minimal 8 karakter")
+      .regex(/[A-Z]/, "Password harus mengandung minimal satu huruf besar")
+      .regex(/[a-z]/, "Password harus mengandung minimal satu huruf kecil")
+      .regex(/[0-9]/, "Password harus mengandung minimal satu angka")
+      .regex(
+        /[^A-Za-z0-9]/,
+        "Password harus mengandung minimal satu karakter spesial",
+      ),
+    confirmPassword: z.string().min(1, "Konfirmasi password wajib diisi"),
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: "Password dan konfirmasi password tidak cocok",
+    path: ["confirmPassword"],
+  });
 export type GoogleLoginInput = z.infer<typeof googleLoginSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type VerifyEmailInput = z.infer<typeof verifyEmailSchema>;
 export type ResendVerificationInput = z.infer<typeof resendVerificationSchema>;
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
