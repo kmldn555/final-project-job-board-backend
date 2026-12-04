@@ -33,6 +33,14 @@ export const createAuthSession = async (user: AuthUser) => {
 
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
+  // Bersihkan token kedaluwarsa user agar tabel user_tokens tidak membengkak.
+  await prisma.userToken.deleteMany({
+    where: {
+      userId: user.id,
+      expiresAt: { lt: new Date() },
+    },
+  });
+
   // Simpan hash Refresh Token ke database
   await prisma.userToken.create({
     data: {

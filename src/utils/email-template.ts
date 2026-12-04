@@ -9,6 +9,8 @@ export const verificationEmailTemplate = (verificationUrl: string) => {
 
       <a
         href="${verificationUrl}"
+        target="_blank" 
+        rel="noopener noreferrer"
         style="
           display: inline-block;
           padding: 12px 24px;

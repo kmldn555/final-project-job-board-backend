@@ -555,6 +555,7 @@ export const resetPasswordService = async (body: ResetPasswordInput) => {
         select: {
           id: true,
           status: true,
+          password: true,
           deletedAt: true,
         },
       },
@@ -577,6 +578,20 @@ export const resetPasswordService = async (body: ResetPasswordInput) => {
   // 4. Pastikan akun masih aktif
   if (userToken.user.deletedAt || userToken.user.status !== "ACTIVE") {
     throw new ApiError("Akun tidak aktif", 403);
+  }
+
+  if (userToken.user.password) {
+    const isSamePassword = await argon2.verify(
+      userToken.user.password,
+      body.newPassword,
+    );
+
+    if (isSamePassword) {
+      throw new ApiError(
+        "Password baru tidak boleh sama dengan password lama",
+        400,
+      );
+    }
   }
 
   // 5. Hash password baru
