@@ -34,6 +34,7 @@ enum Gender {
 enum TokenType {
   EMAIL_VERIFICATION
   PASSWORD_RESET
+  REFRESH_TOKEN
 }
 
 model User {
