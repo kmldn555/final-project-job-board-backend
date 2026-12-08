@@ -1,33 +1,39 @@
-import "dotenv/config";
-import express, { Request, Response, NextFunction } from "express";
-import { sendSuccess } from "./utils/response.util.js";
-import { notFoundError, globalError } from "./utils/errors.js";
-import { jobRoutes } from "./routes/job.routes.js";
+import express from "express";
+import cors from "cors";
+import dotenv from "dotenv";
+import cookieParser from "cookie-parser";
 
-(BigInt.prototype as unknown as { toJSON: () => string }).toJSON = function () {
-  return this.toString();
-};
+import { companyReviewRoutes } from "./company_review/company.review.route.js";
+import { globalError, notFoundError } from "./utils/errors.js";
+import authRoutes from "./routes/auth.route.js";
+import { verifyMailerConnection } from "./lib/mailer.js";
 
-export const app = express();
+dotenv.config();
 
-const corsMiddleware = (req: Request, res: Response, next: NextFunction) => {
-  res.setHeader("Access-Control-Allow-Origin", process.env.CLIENT_URL || "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-  if (req.method === "OPTIONS") return res.sendStatus(204);
-  return next();
-};
+const PORT = 8000;
 
-app.use(corsMiddleware);
-app.use(express.json({ limit: "2mb" }));
-app.use(express.urlencoded({ extended: true }));
+const app = express();
 
-app.get("/api/health", (_req: Request, res: Response) =>
-  sendSuccess(res, "API JobBoard.id Feature 2 siap digunakan", { status: "aktif" })
+// Middleware
+app.use(
+  cors({
+    origin: process.env.FRONTEND_URL,
+    credentials: true,
+  }),
 );
+app.use(express.json());
+app.use(cookieParser());
 
-app.use("/api/admin/jobs", jobRoutes);
+// Routes
+app.use("/api/companies", companyReviewRoutes);
+app.use("/auth", authRoutes);
 
+// Verify mailer connection
+verifyMailerConnection().catch((error) => {
+  console.error("SMTP connection failed:", error);
+});
+
+// Error handling
 app.use(notFoundError);
 app.use(globalError);
 

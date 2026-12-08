@@ -1,0 +1,796 @@
+import argon2 from "argon2";
+import jwt from "jsonwebtoken";
+import { prisma } from "../lib/prisma.js";
+import type {
+  ForgotPasswordInput,
+  GoogleLoginInput,
+  LoginInput,
+  RegisterInput,
+  ResetPasswordInput,
+} from "../validations/auth.validation.js";
+import { ApiError } from "../utils/api-error.js";
+import { generateToken, hashToken } from "../utils/token.js";
+import { sendEmail } from "../lib/mailer.js";
+import { verificationEmailTemplate } from "../utils/email-template.js";
+import { googleClient, googleClientId } from "../utils/google.js";
+import { createCompanySlug } from "../utils/slug.js";
+import { createAuthSession } from "../utils/auth-session.js";
+
+export const registerService = async (body: RegisterInput) => {
+  const email = body.email.trim().toLowerCase();
+
+  // Cek apakah email sudah terdaftar
+  const existingUser = await prisma.user.findUnique({
+    where: { email },
+  });
+
+  if (existingUser) {
+    throw new ApiError("Email sudah terdaftar", 409);
+  }
+
+  const hashedPassword = await argon2.hash(body.password);
+
+  if (body.role === "USER") {
+    const user = await prisma.user.create({
+      data: {
+        email,
+        password: hashedPassword,
+        fullName: body.fullName,
+        role: "USER",
+      },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        role: true,
+        isEmailVerified: true,
+        createdAt: true,
+      },
+    });
+    const verificationEmailSent = await sendVerificationEmail(
+      user.id,
+      user.email,
+    );
+    return {
+      message: "User registration successful",
+      verificationEmailSent,
+      user: {
+        ...user,
+        id: user.id.toString(),
+      },
+    };
+  }
+
+  if (body.role === "ADMIN") {
+    // Transaction untuk membuat User dan Company sekaligus
+    const user = await prisma.$transaction(async (tx) => {
+      const newUser = await tx.user.create({
+        data: {
+          email,
+          password: hashedPassword,
+          role: "ADMIN",
+          phone: body.phone,
+        },
+        select: {
+          id: true,
+          email: true,
+          role: true,
+          isEmailVerified: true,
+          createdAt: true,
+        },
+      });
+
+      const company = await tx.company.create({
+        data: {
+          adminId: newUser.id,
+          name: body.companyName,
+          email,
+          phone: body.phone,
+          slug: createCompanySlug(body.companyName),
+        },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          slug: true,
+          phone: true,
+        },
+      });
+
+      return { newUser, company };
+    });
+    const verificationEmailSent = await sendVerificationEmail(
+      user.newUser.id,
+      user.newUser.email,
+    );
+    return {
+      message: "Admin registration successful",
+      verificationEmailSent,
+      user: { ...user.newUser, id: user.newUser.id.toString() },
+      company: { ...user.company, id: user.company.id.toString() },
+    };
+  }
+};
+
+export const loginService = async (body: LoginInput) => {
+  const email = body.email.trim().toLowerCase();
+
+  const user = await prisma.user.findUnique({
+    where: { email },
+    select: {
+      id: true,
+      fullName: true,
+      email: true,
+      password: true,
+      role: true,
+      status: true,
+      isEmailVerified: true,
+    },
+  });
+
+  if (!user || !user.password) {
+    throw new ApiError("Email atau password salah", 401);
+  }
+
+  // Verifikasi password
+  const isPasswordValid = await argon2.verify(user.password, body.password);
+
+  if (!isPasswordValid) {
+    throw new ApiError("Email atau password salah", 401);
+  }
+  if (user.status !== "ACTIVE") {
+    throw new ApiError("Akun tidak aktif", 403);
+  }
+
+  const session = await createAuthSession(user);
+
+  return {
+    message: "Login successful",
+    accessToken: session.accessToken,
+    refreshToken: session.refreshToken,
+    user: {
+      id: user.id.toString(),
+      email: user.email,
+      fullName: user.fullName,
+      role: user.role,
+      isEmailVerified: user.isEmailVerified,
+    },
+  };
+};
+
+const sendVerificationEmail = async (
+  userId: bigint,
+  email: string,
+): Promise<boolean> => {
+  const verificationToken = generateToken();
+  const tokenHash = hashToken(verificationToken);
+
+  const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+
+  await prisma.$transaction([
+    prisma.userToken.updateMany({
+      where: {
+        userId,
+        type: "EMAIL_VERIFICATION",
+        usedAt: null,
+      },
+      data: {
+        usedAt: new Date(),
+      },
+    }),
+    prisma.userToken.create({
+      data: {
+        userId,
+        tokenHash,
+        type: "EMAIL_VERIFICATION",
+        expiresAt,
+      },
+    }),
+  ]);
+
+  const frontendUrl = process.env.FRONTEND_URL;
+
+  if (!frontendUrl) {
+    throw new Error("FRONTEND_URL belum dikonfigurasi");
+  }
+
+  const verificationUrl = `${frontendUrl}/verify-email?token=${verificationToken}`;
+
+  try {
+    await sendEmail({
+      to: email,
+      subject: "Verify Your Job Board Account",
+      html: verificationEmailTemplate(verificationUrl),
+    });
+
+    return true;
+  } catch (error) {
+    // Invalidasi token jika email gagal dikirim
+    await prisma.userToken.updateMany({
+      where: {
+        tokenHash,
+        usedAt: null,
+      },
+      data: {
+        usedAt: new Date(),
+      },
+    });
+
+    console.error("Failed to send verification email:", error);
+
+    return false;
+  }
+};
+
+export const verifyEmailService = async (token: string) => {
+  const tokenHash = hashToken(token);
+
+  const userToken = await prisma.userToken.findUnique({
+    where: { tokenHash },
+    include: { user: true },
+  });
+  if (!userToken || userToken.type !== "EMAIL_VERIFICATION") {
+    throw new ApiError("invalid verification token", 400);
+  }
+  if (userToken.usedAt) {
+    throw new ApiError("Verification token has already been used", 400);
+  }
+  if (userToken.expiresAt < new Date()) {
+    throw new ApiError("Verification token has expired", 400);
+  }
+  if (userToken.user.isEmailVerified) {
+    throw new ApiError("Email is already verified", 400);
+  }
+  await prisma.$transaction([
+    prisma.user.update({
+      where: {
+        id: userToken.userId,
+      },
+      data: {
+        isEmailVerified: true,
+      },
+    }),
+    prisma.userToken.update({
+      where: {
+        id: userToken.id,
+      },
+      data: {
+        usedAt: new Date(),
+      },
+    }),
+  ]);
+  return {
+    message: "Email verification successful",
+  };
+};
+
+export const resendVerificationService = async (email: string) => {
+  const normalizedEmail = email.trim().toLowerCase();
+
+  const genericResponse = {
+    message:
+      "If the account requires verification, a verification email will be sent.",
+  };
+
+  const user = await prisma.user.findUnique({
+    where: {
+      email: normalizedEmail,
+    },
+    select: {
+      id: true,
+      email: true,
+      isEmailVerified: true,
+      status: true,
+    },
+  });
+
+  if (!user || user.isEmailVerified || user.status !== "ACTIVE") {
+    return genericResponse;
+  }
+
+  const now = new Date();
+
+  const oneMinuteAgo = new Date(now.getTime() - 60 * 1000);
+
+  const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
+
+  // Cek apakah email verifikasi dikirim dalam 60 detik terakhir
+  const recentToken = await prisma.userToken.findFirst({
+    where: {
+      userId: user.id,
+      type: "EMAIL_VERIFICATION",
+      createdAt: {
+        gte: oneMinuteAgo,
+      },
+    },
+  });
+
+  if (recentToken) {
+    return genericResponse;
+  }
+
+  // Hitung jumlah permintaan dalam satu jam terakhir
+  const recentTokenCount = await prisma.userToken.count({
+    where: {
+      userId: user.id,
+      type: "EMAIL_VERIFICATION",
+      createdAt: {
+        gte: oneHourAgo,
+      },
+    },
+  });
+
+  if (recentTokenCount >= 5) {
+    return genericResponse;
+  }
+
+  await sendVerificationEmail(user.id, user.email);
+
+  return genericResponse;
+};
+
+export const googleLoginService = async (body: GoogleLoginInput) => {
+  const ticket = await googleClient.verifyIdToken({
+    idToken: body.idToken,
+    audience: googleClientId,
+  });
+
+  const payload = ticket.getPayload();
+
+  if (!payload || !payload.sub || !payload.email) {
+    throw new ApiError("Invalid Google account", 401);
+  }
+
+  if (payload.email_verified !== true) {
+    throw new ApiError("Google email belum terverifikasi", 403);
+  }
+
+  const email = payload.email.toLowerCase();
+
+  // Cari akun berdasarkan Google ID
+  let user = await prisma.user.findUnique({
+    where: {
+      googleId: payload.sub,
+    },
+  });
+
+  if (user) {
+    if (user.deletedAt || user.status !== "ACTIVE") {
+      throw new ApiError("Akun tidak aktif", 403);
+    }
+
+    if (!user.isEmailVerified) {
+      throw new ApiError("Email belum terverifikasi", 403);
+    }
+  } else {
+    // Jangan otomatis menghubungkan akun manual berdasarkan email
+    const existingUser = await prisma.user.findUnique({
+      where: { email },
+    });
+
+    if (existingUser) {
+      throw new ApiError(
+        "Email sudah terdaftar. Silakan login menggunakan metode sebelumnya.",
+        409,
+      );
+    }
+
+    user = await prisma.user.create({
+      data: {
+        email,
+        googleId: payload.sub,
+        fullName: payload.name ?? null,
+        profilePic: payload.picture ?? null,
+        role: "USER",
+        isEmailVerified: true,
+      },
+    });
+  }
+
+  const session = await createAuthSession(user);
+
+  return {
+    message: "Google login successful",
+    accessToken: session.accessToken,
+    refreshToken: session.refreshToken,
+    user: {
+      id: user.id.toString(),
+      fullName: user.fullName,
+      email: user.email,
+      role: user.role,
+      isEmailVerified: user.isEmailVerified,
+      profilePic: user.profilePic,
+    },
+  };
+};
+
+export const forgotPasswordService = async (body: ForgotPasswordInput) => {
+  const email = body.email.toLowerCase().trim();
+
+  const genericResponse = {
+    message:
+      "Jika email terdaftar, instruksi reset password akan dikirim ke email tersebut.",
+  };
+
+  // 1. Cari akun berdasarkan email
+  const user = await prisma.user.findUnique({
+    where: { email },
+    select: {
+      id: true,
+      email: true,
+      status: true,
+      deletedAt: true,
+    },
+  });
+
+  // Jangan mengungkap apakah email terdaftar
+  if (!user || user.deletedAt || user.status !== "ACTIVE") {
+    return genericResponse;
+  }
+
+  // 2. Batasi pengiriman: minimal 60 detik antar-request
+  const now = new Date();
+
+  const recentToken = await prisma.userToken.findFirst({
+    where: {
+      userId: user.id,
+      type: "PASSWORD_RESET",
+      createdAt: {
+        gte: new Date(now.getTime() - 60 * 1000),
+      },
+    },
+  });
+
+  if (recentToken) {
+    return genericResponse;
+  }
+
+  // Maksimal 5 request dalam 1 jam
+  const requestCount = await prisma.userToken.count({
+    where: {
+      userId: user.id,
+      type: "PASSWORD_RESET",
+      createdAt: {
+        gte: new Date(now.getTime() - 60 * 60 * 1000),
+      },
+    },
+  });
+
+  if (requestCount >= 5) {
+    return genericResponse;
+  }
+
+  // 3. Pastikan URL frontend tersedia
+  const frontendUrl = process.env.FRONTEND_URL;
+
+  if (!frontendUrl) {
+    throw new Error("FRONTEND_URL belum dikonfigurasi");
+  }
+
+  // 4. Buat token dan simpan hash-nya
+  const resetToken = generateToken();
+  const tokenHash = hashToken(resetToken);
+  const expiresAt = new Date(now.getTime() + 60 * 60 * 1000);
+
+  await prisma.$transaction([
+    prisma.userToken.updateMany({
+      where: {
+        userId: user.id,
+        type: "PASSWORD_RESET",
+        usedAt: null,
+      },
+      data: {
+        usedAt: now,
+      },
+    }),
+    prisma.userToken.create({
+      data: {
+        userId: user.id,
+        tokenHash,
+        type: "PASSWORD_RESET",
+        expiresAt,
+      },
+    }),
+  ]);
+
+  // 5. Kirim email reset password
+  const resetUrl = `${frontendUrl.replace(/\/$/, "")}/reset-password?token=${resetToken}`;
+
+  try {
+    await sendEmail({
+      to: user.email,
+      subject: "Reset Your Job Board Password",
+      html: `
+        <div style="font-family: Arial, sans-serif; line-height: 1.6;">
+          <h2>Password Reset Request</h2>
+          <p>Kami menerima permintaan untuk mengatur ulang password akun Job Board kamu.</p>
+          <p>Klik tombol berikut untuk membuat password baru:</p>
+          <a
+            href="${resetUrl}"
+            style="
+              display: inline-block;
+              padding: 12px 20px;
+              background-color: #2563eb;
+              color: white;
+              text-decoration: none;
+              border-radius: 6px;
+            "
+          >
+            Reset Password
+          </a>
+          <p>Link ini hanya berlaku selama 1 jam dan hanya dapat digunakan satu kali.</p>
+          <p>Jika kamu tidak meminta reset password, abaikan email ini.</p>
+        </div>
+      `,
+    });
+  } catch (error) {
+    // Nonaktifkan token jika email gagal dikirim
+    await prisma.userToken.updateMany({
+      where: {
+        tokenHash,
+        usedAt: null,
+      },
+      data: {
+        usedAt: new Date(),
+      },
+    });
+
+    console.error("Failed to send password reset email:", error);
+  }
+
+  return genericResponse;
+};
+
+export const resetPasswordService = async (body: ResetPasswordInput) => {
+  // 1. Hash token dari request
+  const tokenHash = hashToken(body.token);
+
+  // 2. Cari token di database
+  const userToken = await prisma.userToken.findUnique({
+    where: {
+      tokenHash,
+    },
+    include: {
+      user: {
+        select: {
+          id: true,
+          status: true,
+          password: true,
+          deletedAt: true,
+        },
+      },
+    },
+  });
+
+  // 3. Pastikan token valid
+  if (
+    !userToken ||
+    userToken.type !== "PASSWORD_RESET" ||
+    userToken.usedAt !== null ||
+    userToken.expiresAt <= new Date()
+  ) {
+    throw new ApiError(
+      "Token reset password tidak valid atau sudah kedaluwarsa",
+      400,
+    );
+  }
+
+  // 4. Pastikan akun masih aktif
+  if (userToken.user.deletedAt || userToken.user.status !== "ACTIVE") {
+    throw new ApiError("Akun tidak aktif", 403);
+  }
+
+  if (userToken.user.password) {
+    const isSamePassword = await argon2.verify(
+      userToken.user.password,
+      body.newPassword,
+    );
+
+    if (isSamePassword) {
+      throw new ApiError(
+        "Password baru tidak boleh sama dengan password lama",
+        400,
+      );
+    }
+  }
+
+  // 5. Hash password baru
+  const hashedPassword = await argon2.hash(body.newPassword);
+
+  // 6. Simpan password dan tandai token sudah digunakan
+  const now = new Date();
+
+  await prisma.$transaction(async (tx) => {
+    const updatedToken = await tx.userToken.updateMany({
+      where: {
+        id: userToken.id,
+        type: "PASSWORD_RESET",
+        usedAt: null,
+        expiresAt: {
+          gt: now,
+        },
+      },
+      data: {
+        usedAt: now,
+      },
+    });
+
+    // Mencegah token digunakan dua kali secara bersamaan
+    if (updatedToken.count !== 1) {
+      throw new ApiError(
+        "Token reset password tidak valid atau sudah kedaluwarsa",
+        400,
+      );
+    }
+
+    await tx.user.update({
+      where: {
+        id: userToken.userId,
+      },
+      data: {
+        password: hashedPassword,
+      },
+    });
+
+    // Nonaktifkan token reset password lain yang belum digunakan
+    await tx.userToken.updateMany({
+      where: {
+        userId: userToken.userId,
+        type: "PASSWORD_RESET",
+        usedAt: null,
+      },
+      data: {
+        usedAt: now,
+      },
+    });
+  });
+
+  return {
+    message: "Password berhasil diubah. Silakan login kembali.",
+  };
+};
+
+export const refreshTokenService = async (refreshToken: string) => {
+  if (!refreshToken) {
+    throw new ApiError("Refresh token required", 401);
+  }
+  // 1. Hash Refresh Token dari cookie
+  const tokenHash = hashToken(refreshToken);
+
+  // 2. Cari Refresh Token di database
+  const storedToken = await prisma.userToken.findUnique({
+    where: {
+      tokenHash,
+    },
+    include: {
+      user: {
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+          role: true,
+          status: true,
+          isEmailVerified: true,
+          profilePic: true,
+          deletedAt: true,
+        },
+      },
+    },
+  });
+
+  const now = new Date();
+
+  // 3. Validasi Refresh Token
+
+  if (
+    !storedToken ||
+    storedToken.type !== "REFRESH_TOKEN" ||
+    storedToken.usedAt !== null ||
+    storedToken.expiresAt <= now
+  ) {
+    throw new ApiError("Invalid or expired refresh token", 401);
+  }
+
+  // 4. Periksa status akun
+  const user = storedToken.user;
+
+  if (user.deletedAt || user.status !== "ACTIVE") {
+    throw new ApiError("Account is not active", 403);
+  }
+
+  // 5. Buat Access Token baru
+  const jwtSecret = process.env.JWT_SECRET;
+
+  if (!jwtSecret) {
+    throw new Error("JWT_SECRET belum dikonfigurasi");
+  }
+
+  const accessToken = jwt.sign(
+    {
+      userId: user.id.toString(),
+      role: user.role,
+      email: user.email,
+    },
+    jwtSecret,
+    { expiresIn: "15m" },
+  );
+
+  // 6. Buat Refresh Token baru
+  const newRefreshToken = generateToken();
+  const newTokenHash = hashToken(newRefreshToken);
+
+  const expiresAt = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+
+  // 7. Rotasi token dalam satu transaksi
+  await prisma.$transaction(async (tx) => {
+    const updatedToken = await tx.userToken.updateMany({
+      where: {
+        id: storedToken.id,
+        type: "REFRESH_TOKEN",
+        usedAt: null,
+        expiresAt: {
+          gt: now,
+        },
+      },
+      data: {
+        usedAt: now,
+      },
+    });
+
+    // Mencegah token lama digunakan dua kali
+    if (updatedToken.count !== 1) {
+      throw new ApiError("Invalid or expired refresh token", 401);
+    }
+
+    await tx.userToken.create({
+      data: {
+        userId: user.id,
+        tokenHash: newTokenHash,
+        type: "REFRESH_TOKEN",
+        expiresAt,
+      },
+    });
+  });
+
+  return {
+    message: "Token refreshed successfully",
+    accessToken,
+    refreshToken: newRefreshToken,
+    user: {
+      id: user.id.toString(),
+      fullName: user.fullName,
+      email: user.email,
+      role: user.role,
+      isEmailVerified: user.isEmailVerified,
+      profilePic: user.profilePic,
+    },
+  };
+};
+
+export const logoutService = async (refreshToken?: string) => {
+  // 1. Jika tidak ada Refresh Token, logout tetap dianggap berhasil
+  if (!refreshToken) {
+    return {
+      message: "Logout successful",
+    };
+  }
+
+  // 2. Hash Refresh Token
+  const tokenHash = hashToken(refreshToken);
+
+  // 3. Cabut Refresh Token dari database
+  await prisma.userToken.updateMany({
+    where: {
+      tokenHash,
+      type: "REFRESH_TOKEN",
+      usedAt: null,
+    },
+    data: {
+      usedAt: new Date(),
+    },
+  });
+
+  return {
+    message: "Logout successful",
+  };
+};

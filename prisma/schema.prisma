@@ -34,6 +34,7 @@ enum Gender {
 enum TokenType {
   EMAIL_VERIFICATION
   PASSWORD_RESET
+  REFRESH_TOKEN
 }
 
 model User {
@@ -351,9 +352,10 @@ model CompanyReview {
   id                  BigInt   @id @default(autoincrement())
   companyId           BigInt
   userId              BigInt
-  jobaApplicationId   BigInt?
+  jobApplicationId    BigInt
   jobTitle            String
-  salaryEstimation    Int
+  salaryMin           Int
+  salaryMax           Int
   ratingCulture       Int
   ratingWorkLife      Int
   ratingFacilities    Int
@@ -363,9 +365,9 @@ model CompanyReview {
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
-  user           User            @relation(fields: [userId], references: [id])
-  company        Company         @relation(fields: [companyId], references: [id])
-  jobApplication JobApplication? @relation(fields: [jobaApplicationId], references: [id])
+  user           User           @relation(fields: [userId], references: [id])
+  company        Company        @relation(fields: [companyId], references: [id])
+  jobApplication JobApplication @relation(fields: [jobApplicationId], references: [id])
 
   @@unique([companyId, userId])
   @@map("company_reviews")
