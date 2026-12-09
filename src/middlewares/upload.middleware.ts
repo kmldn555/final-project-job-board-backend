@@ -2,7 +2,7 @@
 import multer, { FileFilterCallback } from "multer";
 import path from "path";
 import { Request } from "express";
-import { createApiError } from "../utils/api-error.js";
+import { ApiError } from "../utils/api-error.js";
 
 const ALLOWED_MIMES = ["image/jpeg", "image/jpg", "image/png"];
 const ALLOWED_EXTS = [".jpg", ".jpeg", ".png"];
@@ -16,7 +16,7 @@ const bannerFileFilter = (
   const ext = path.extname(file.originalname).toLowerCase();
   const isValid = ALLOWED_MIMES.includes(file.mimetype) && ALLOWED_EXTS.includes(ext);
   if (!isValid) {
-    return cb(createApiError("Format gambar hanya mendukung .jpg, .jpeg, atau .png", 400));
+    return cb( new ApiError("Format gambar hanya mendukung .jpg, .jpeg, atau .png", 400));
   }
   return cb(null, true);
 };

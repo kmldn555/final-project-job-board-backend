@@ -7,10 +7,11 @@ import { companyReviewRoutes } from "./company_review/company.review.route.js";
 import { globalError, notFoundError } from "./utils/errors.js";
 import authRoutes from "./routes/auth.route.js";
 import { verifyMailerConnection } from "./lib/mailer.js";
+import { jobRoutes } from "./routes/job.routes.js";
+import { wilayahRoutes } from "./routes/wilayah.routes.js";
 
 dotenv.config();
 
-const PORT = 8000;
 
 const app = express();
 
@@ -27,6 +28,8 @@ app.use(cookieParser());
 // Routes
 app.use("/api/companies", companyReviewRoutes);
 app.use("/auth", authRoutes);
+app.use("/admin/jobs", jobRoutes);
+app.use("/wilayah", wilayahRoutes);
 
 // Verify mailer connection
 verifyMailerConnection().catch((error) => {

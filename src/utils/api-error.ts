@@ -1,5 +1,4 @@
-// [BE] src/utils/api-error.ts
-export type ApiError = Error & {
+export class ApiError extends Error {
   status: number;
 
   constructor(message: string, status: number) {
