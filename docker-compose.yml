@@ -1,7 +1,7 @@
 services:
   db:
     image: postgres:18
-    container_name: postgres_container
+    container_name: postgres_container_finpro
     restart: always
     volumes:
       - ./docker/postgres:/var/lib/postgresql/18/docker
