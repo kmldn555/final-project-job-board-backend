@@ -1,0 +1,33 @@
+// [BE] src/routes/preTest.routes.ts
+import { Router } from "express";
+import { authMiddleware } from "../middlewares/auth.middleware.js";
+import { authorizeRole } from "../middlewares/role.middleware.js";
+import * as preTestController from "../controllers/preTest.controller.js";
+
+export const preTestRoutes = Router();
+
+// Admin endpoints: GET & PUT /admin/jobs/:jobId/pre-test
+preTestRoutes.get(
+  "/admin/jobs/:jobId/pre-test",
+  authMiddleware,
+  authorizeRole("ADMIN"),
+  preTestController.getAdminPreTestHandler
+);
+preTestRoutes.put(
+  "/admin/jobs/:jobId/pre-test",
+  authMiddleware,
+  authorizeRole("ADMIN"),
+  preTestController.saveAdminPreTestHandler
+);
+
+// Applicant endpoints: GET & POST /jobs/:jobId/pre-test/*
+preTestRoutes.get(
+  "/jobs/:jobId/pre-test/questions",
+  authMiddleware,
+  preTestController.getApplicantPreTestHandler
+);
+preTestRoutes.post(
+  "/jobs/:jobId/pre-test/submit",
+  authMiddleware,
+  preTestController.submitApplicantPreTestHandler
+);
