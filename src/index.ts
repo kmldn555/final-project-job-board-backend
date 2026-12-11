@@ -9,6 +9,7 @@ import authRoutes from "./routes/auth.route.js";
 import { verifyMailerConnection } from "./lib/mailer.js";
 import { jobRoutes } from "./routes/job.routes.js";
 import { wilayahRoutes } from "./routes/wilayah.routes.js";
+import { preTestRoutes } from "./routes/preTest.routes.js";
 
 dotenv.config();
 
@@ -30,6 +31,7 @@ app.use("/api/companies", companyReviewRoutes);
 app.use("/auth", authRoutes);
 app.use("/admin/jobs", jobRoutes);
 app.use("/wilayah", wilayahRoutes);
+app.use("/", preTestRoutes);
 
 // Verify mailer connection
 verifyMailerConnection().catch((error) => {
