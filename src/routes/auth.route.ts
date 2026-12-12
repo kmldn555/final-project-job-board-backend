@@ -9,7 +9,9 @@ import {
   resetPasswordController,
   refreshTokenController,
   logoutController,
+  changePasswordController,
 } from "../controllers/auth.controller.js";
+import { authMiddleware } from "../middlewares/auth.middleware.js";
 import { validate } from "../middlewares/validator.middleware.js";
 import {
   registerSchema,
@@ -19,6 +21,7 @@ import {
   googleLoginSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
+  changePasswordSchema,
 } from "../validations/auth.validation.js";
 
 const authRoutes = express.Router();
@@ -48,4 +51,10 @@ authRoutes.post(
 );
 authRoutes.post("/refresh", refreshTokenController);
 authRoutes.post("/logout", logoutController);
+authRoutes.patch(
+  "/change-password",
+  authMiddleware,
+  validate(changePasswordSchema),
+  changePasswordController,
+);
 export default authRoutes;
