@@ -1,28 +1,88 @@
-// [BE] src/middlewares/upload.middleware.ts
+import { NextFunction, Request, Response } from "express";
 import multer, { FileFilterCallback } from "multer";
-import path from "path";
-import { Request } from "express";
+import path from "node:path";
 import { ApiError } from "../utils/api-error.js";
 
-const ALLOWED_MIMES = ["image/jpeg", "image/jpg", "image/png"];
-const ALLOWED_EXTS = [".jpg", ".jpeg", ".png"];
-const MAX_BANNER_SIZE = 1 * 1024 * 1024;
+const MAX_IMAGE_SIZE = 1024 * 1024; // 1 MB
+const ALLOWED_MIME_TYPES = ["image/jpeg", "image/jpg", "image/png"];
+const ALLOWED_EXTENSIONS = [".jpg", ".jpeg", ".png"];
 
+const createImageUploader = (fieldName: string) =>
+  multer({
+    storage: multer.memoryStorage(),
+    limits: {
+      fileSize: MAX_IMAGE_SIZE,
+      files: 1,
+    },
+    fileFilter: (_req, file, callback) => {
+      const extension = path.extname(file.originalname).toLowerCase();
+
+      if (
+        !ALLOWED_MIME_TYPES.includes(file.mimetype.toLowerCase()) ||
+        !ALLOWED_EXTENSIONS.includes(extension)
+      ) {
+        callback(new ApiError("File harus berformat JPG, JPEG, atau PNG", 400));
+        return;
+      }
+
+      callback(null, true);
+    },
+  }).single(fieldName);
+
+const wrapUpload =
+  (handler: ReturnType<typeof createImageUploader>) =>
+  (req: Request, res: Response, next: NextFunction) => {
+    handler(req, res, (error: unknown) => {
+      if (error instanceof multer.MulterError) {
+        if (error.code === "LIMIT_FILE_SIZE") {
+          next(new ApiError("Ukuran file maksimal 1 MB", 400));
+          return;
+        }
+
+        if (error.code === "LIMIT_UNEXPECTED_FILE") {
+          next(
+            new ApiError(
+              "Field upload tidak valid. Kirim tepat satu file pada field yang benar",
+              400,
+            ),
+          );
+          return;
+        }
+
+        next(new ApiError(`Upload file gagal: ${error.message}`, 400));
+        return;
+      }
+
+      if (error) {
+        next(error);
+        return;
+      }
+
+      next();
+    });
+  };
 const bannerFileFilter = (
   _req: Request,
   file: Express.Multer.File,
-  cb: FileFilterCallback
+  cb: FileFilterCallback,
 ) => {
   const ext = path.extname(file.originalname).toLowerCase();
-  const isValid = ALLOWED_MIMES.includes(file.mimetype) && ALLOWED_EXTS.includes(ext);
+  const isValid =
+    ALLOWED_MIME_TYPES.includes(file.mimetype) &&
+    ALLOWED_EXTENSIONS.includes(ext);
   if (!isValid) {
-    return cb( new ApiError("Format gambar hanya mendukung .jpg, .jpeg, atau .png", 400));
+    return cb(
+      new ApiError("Format gambar hanya mendukung .jpg, .jpeg, atau .png", 400),
+    );
   }
   return cb(null, true);
 };
 
 export const uploadBanner = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: MAX_BANNER_SIZE },
+  limits: { fileSize: MAX_IMAGE_SIZE },
   fileFilter: bannerFileFilter,
 });
+export const profilePhotoUpload = wrapUpload(createImageUploader("photo"));
+
+export const companyLogoUpload = wrapUpload(createImageUploader("logo"));

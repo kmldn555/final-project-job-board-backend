@@ -9,8 +9,13 @@ import {
   resetPasswordService,
   refreshTokenService,
   logoutService,
+  changePasswordService,
 } from "../services/auth.service.js";
-import { cookieOptions, setRefreshTokenCookie } from "../utils/cookie.js";
+import {
+  clearRefreshTokenCookie,
+  setRefreshTokenCookie,
+} from "../utils/cookie.js";
+import { ApiError } from "../utils/api-error.js";
 
 export const registerController = async (req: Request, res: Response) => {
   const result = await registerService(req.body);
@@ -75,12 +80,26 @@ export const logoutController = async (req: Request, res: Response) => {
   const result = await logoutService(refreshToken);
 
   // Hapus Refresh Token dari browser
-  res.clearCookie("refreshToken", {
-    httpOnly: cookieOptions.httpOnly,
-    secure: cookieOptions.secure,
-    sameSite: cookieOptions.sameSite,
-    path: cookieOptions.path,
-  });
+  clearRefreshTokenCookie(res);
+
+  res.status(200).json(result);
+};
+
+export const changePasswordController = async (
+  req: Request,
+  res: Response,
+) => {
+  if (!req.user) {
+    throw new ApiError("Authentication required", 401);
+  }
+
+  const result = await changePasswordService(
+    BigInt(req.user.userId),
+    req.body,
+  );
+
+  // Semua refresh token sudah dicabut, hapus cookie sesi saat ini.
+  clearRefreshTokenCookie(res);
 
   res.status(200).json(result);
 };

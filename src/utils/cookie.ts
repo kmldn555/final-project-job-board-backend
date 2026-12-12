@@ -11,3 +11,12 @@ export const cookieOptions: CookieOptions = {
 export const setRefreshTokenCookie = (res: Response, refreshToken: string) => {
   res.cookie("refreshToken", refreshToken, cookieOptions);
 };
+
+export const clearRefreshTokenCookie = (res: Response) => {
+  res.clearCookie("refreshToken", {
+    httpOnly: cookieOptions.httpOnly,
+    secure: cookieOptions.secure,
+    sameSite: cookieOptions.sameSite,
+    path: cookieOptions.path,
+  });
+};

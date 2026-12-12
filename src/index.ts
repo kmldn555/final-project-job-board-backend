@@ -6,13 +6,14 @@ import cookieParser from "cookie-parser";
 import { companyReviewRoutes } from "./company_review/company.review.route.js";
 import { globalError, notFoundError } from "./utils/errors.js";
 import authRoutes from "./routes/auth.route.js";
+import profileRoutes from "./routes/profile.route.js";
+import companyRoutes from "./routes/company.route.js";
 import { verifyMailerConnection } from "./lib/mailer.js";
 import { jobRoutes } from "./routes/job.routes.js";
 import { wilayahRoutes } from "./routes/wilayah.routes.js";
 import { preTestRoutes } from "./routes/preTest.routes.js";
 
 dotenv.config();
-
 
 const app = express();
 
@@ -23,7 +24,7 @@ app.use(
     credentials: true,
   }),
 );
-app.use(express.json());
+app.use(express.json({ limit: "2mb" }));
 app.use(cookieParser());
 
 // Routes
@@ -32,6 +33,8 @@ app.use("/auth", authRoutes);
 app.use("/admin/jobs", jobRoutes);
 app.use("/wilayah", wilayahRoutes);
 app.use("/", preTestRoutes);
+app.use("/profile", profileRoutes);
+app.use("/company", companyRoutes);
 
 // Verify mailer connection
 verifyMailerConnection().catch((error) => {
