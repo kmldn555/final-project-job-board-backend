@@ -12,6 +12,7 @@ import { verifyMailerConnection } from "./lib/mailer.js";
 import { jobRoutes } from "./routes/job.routes.js";
 import { wilayahRoutes } from "./routes/wilayah.routes.js";
 import { preTestRoutes } from "./routes/preTest.routes.js";
+import { applicantRoutes } from "./routes/applicant.routes.js";
 
 dotenv.config();
 
@@ -30,11 +31,12 @@ app.use(cookieParser());
 // Routes
 app.use("/api/companies", companyReviewRoutes);
 app.use("/auth", authRoutes);
-app.use("/admin/jobs", jobRoutes);
 app.use("/wilayah", wilayahRoutes);
 app.use("/", preTestRoutes);
 app.use("/profile", profileRoutes);
 app.use("/company", companyRoutes);
+app.use("/admin", applicantRoutes);
+app.use("/admin/jobs", jobRoutes);
 
 // Verify mailer connection
 verifyMailerConnection().catch((error) => {
