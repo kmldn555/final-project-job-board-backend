@@ -302,14 +302,15 @@ model CompanyReview {
 model Assessment {
   id                  BigInt               @id @default(autoincrement())
   title               String
-  description         String?
+  description         String
   skillName           String
-  badgeName           String
-  badgeIconUrl        String
+  badgeName           String?
+  badgeIconUrl        String?
   status              AssessmentStatus     @default(DRAFT)
   createdById         BigInt
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
+  deletedAt           DateTime?
   assessmentAttempts  AssessmentAttempt[]
   assessmentQuestions AssessmentQuestion[]
   createdBy           User                 @relation(fields: [createdById], references: [id])
@@ -351,14 +352,16 @@ model AssessmentQuestion {
 }
 
 model AssessmentOption {
-  id                BigInt             @id @default(autoincrement())
+  id                BigInt                @id @default(autoincrement())
   questionId        BigInt
+  label             AssessmentOptionLabel
   optionText        String
   isCorrect         Boolean
   deletedAt         DateTime?
   assessmentAnswers AssessmentAnswer[]
-  question          AssessmentQuestion @relation(fields: [questionId], references: [id])
+  question          AssessmentQuestion    @relation(fields: [questionId], references: [id])
 
+  @@unique([questionId, label])
   @@map("assessment_options")
 }
 
@@ -445,10 +448,15 @@ enum SubscriptionStatus {
 enum AssessmentStatus {
   DRAFT
   PUBLISHED
-  ARCHIVED
 }
 
 enum AssessmentAttemptStatus {
   IN_PROGRESS
   SUBMITTED
+}
+
+enum AssessmentOptionLabel {
+  A
+  B
+  C
 }

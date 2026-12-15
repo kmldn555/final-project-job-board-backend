@@ -10,9 +10,9 @@ import { verifyMailerConnection } from "./lib/mailer.js";
 import { jobRoutes } from "./routes/job.routes.js";
 import { wilayahRoutes } from "./routes/wilayah.routes.js";
 import { preTestRoutes } from "./routes/preTest.routes.js";
+import { skillAssessmentRoutes } from "./skill_assessments/skill.assessment.route.js";
 
 dotenv.config();
-
 
 const app = express();
 
@@ -32,6 +32,7 @@ app.use("/auth", authRoutes);
 app.use("/admin/jobs", jobRoutes);
 app.use("/wilayah", wilayahRoutes);
 app.use("/", preTestRoutes);
+app.use("/api/developer/assessments", skillAssessmentRoutes);
 
 // Verify mailer connection
 verifyMailerConnection().catch((error) => {
