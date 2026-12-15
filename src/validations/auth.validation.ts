@@ -1,18 +1,20 @@
 import { z } from "zod";
 
+export const strongPasswordSchema = z
+  .string()
+  .min(8, "Password minimal 8 karakter")
+  .regex(/[A-Z]/, "Password harus mengandung minimal satu huruf besar")
+  .regex(/[a-z]/, "Password harus mengandung minimal satu huruf kecil")
+  .regex(/[0-9]/, "Password harus mengandung minimal satu angka")
+  .regex(
+    /[^A-Za-z0-9]/,
+    "Password harus mengandung minimal satu karakter spesial",
+  );
+
 export const userRegisterSchema = z
   .object({
     email: z.email("Format email tidak valid"),
-    password: z
-      .string()
-      .min(8, "Password minimal 8 karakter")
-      .regex(/[A-Z]/, "Password harus mengandung minimal satu huruf besar")
-      .regex(/[a-z]/, "Password harus mengandung minimal satu huruf kecil")
-      .regex(/[0-9]/, "Password harus mengandung minimal satu angka")
-      .regex(
-        /[^A-Za-z0-9]/,
-        "Password harus mengandung minimal satu karakter spesial",
-      ),
+    password: strongPasswordSchema,
     confirmPassword: z.string().min(1, "Konfirmasi password wajib diisi"),
     role: z.literal("USER"),
     fullName: z.string().trim().min(2, "Name must be at least 2 characters"),
@@ -24,16 +26,7 @@ export const userRegisterSchema = z
 export const adminRegisterSchema = z
   .object({
     email: z.email("Format email tidak valid"),
-    password: z
-      .string()
-      .min(8, "Password minimal 8 karakter")
-      .regex(/[A-Z]/, "Password harus mengandung minimal satu huruf besar")
-      .regex(/[a-z]/, "Password harus mengandung minimal satu huruf kecil")
-      .regex(/[0-9]/, "Password harus mengandung minimal satu angka")
-      .regex(
-        /[^A-Za-z0-9]/,
-        "Password harus mengandung minimal satu karakter spesial",
-      ),
+    password: strongPasswordSchema,
     confirmPassword: z.string().min(1, "Konfirmasi password wajib diisi"),
     role: z.literal("ADMIN"),
     companyName: z.string().trim().min(2, "Name must be at least 2 characters"),
@@ -74,22 +67,36 @@ export const forgotPasswordSchema = z.object({
 export const resetPasswordSchema = z
   .object({
     token: z.string().min(1, "Token wajib diisi"),
-    newPassword: z
-      .string()
-      .min(8, "Password minimal 8 karakter")
-      .regex(/[A-Z]/, "Password harus mengandung minimal satu huruf besar")
-      .regex(/[a-z]/, "Password harus mengandung minimal satu huruf kecil")
-      .regex(/[0-9]/, "Password harus mengandung minimal satu angka")
-      .regex(
-        /[^A-Za-z0-9]/,
-        "Password harus mengandung minimal satu karakter spesial",
-      ),
+    newPassword: strongPasswordSchema,
     confirmPassword: z.string().min(1, "Konfirmasi password wajib diisi"),
   })
   .refine((data) => data.newPassword === data.confirmPassword, {
     message: "Password dan konfirmasi password tidak cocok",
     path: ["confirmPassword"],
   });
+
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z
+      .string()
+      .max(128, "Password saat ini terlalu panjang")
+      .optional(),
+    newPassword: strongPasswordSchema,
+    confirmPassword: z.string().min(1, "Konfirmasi password wajib diisi"),
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: "Konfirmasi password tidak cocok",
+    path: ["confirmPassword"],
+  })
+  .refine(
+    (data) =>
+      !data.currentPassword || data.currentPassword !== data.newPassword,
+    {
+      message: "Password baru tidak boleh sama dengan password lama",
+      path: ["newPassword"],
+    },
+  );
+
 export type GoogleLoginInput = z.infer<typeof googleLoginSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
@@ -97,3 +104,4 @@ export type VerifyEmailInput = z.infer<typeof verifyEmailSchema>;
 export type ResendVerificationInput = z.infer<typeof resendVerificationSchema>;
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

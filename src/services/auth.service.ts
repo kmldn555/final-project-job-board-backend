@@ -2,6 +2,7 @@ import argon2 from "argon2";
 import jwt from "jsonwebtoken";
 import { prisma } from "../lib/prisma.js";
 import type {
+  ChangePasswordInput,
   ForgotPasswordInput,
   GoogleLoginInput,
   LoginInput,
@@ -138,6 +139,9 @@ export const loginService = async (body: LoginInput) => {
   if (!isPasswordValid) {
     throw new ApiError("Email atau password salah", 401);
   }
+  if (!user.isEmailVerified) {
+    throw new ApiError("Email belum diverifikasi", 403);
+  }
   if (user.status !== "ACTIVE") {
     throw new ApiError("Akun tidak aktif", 403);
   }
@@ -158,7 +162,7 @@ export const loginService = async (body: LoginInput) => {
   };
 };
 
-const sendVerificationEmail = async (
+export const sendVerificationEmail = async (
   userId: bigint,
   email: string,
 ): Promise<boolean> => {
@@ -220,6 +224,39 @@ const sendVerificationEmail = async (
 
     return false;
   }
+};
+
+export const isVerificationRateLimited = async (
+  userId: bigint,
+): Promise<boolean> => {
+  const now = Date.now();
+
+  const recentToken = await prisma.userToken.findFirst({
+    where: {
+      userId,
+      type: "EMAIL_VERIFICATION",
+      createdAt: {
+        gte: new Date(now - 60_000),
+      },
+    },
+    select: { id: true },
+  });
+
+  if (recentToken) {
+    return true;
+  }
+
+  const recentTokenCount = await prisma.userToken.count({
+    where: {
+      userId,
+      type: "EMAIL_VERIFICATION",
+      createdAt: {
+        gte: new Date(now - 60 * 60_000),
+      },
+    },
+  });
+
+  return recentTokenCount >= 5;
 };
 
 export const verifyEmailService = async (token: string) => {
@@ -288,39 +325,7 @@ export const resendVerificationService = async (email: string) => {
     return genericResponse;
   }
 
-  const now = new Date();
-
-  const oneMinuteAgo = new Date(now.getTime() - 60 * 1000);
-
-  const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
-
-  // Cek apakah email verifikasi dikirim dalam 60 detik terakhir
-  const recentToken = await prisma.userToken.findFirst({
-    where: {
-      userId: user.id,
-      type: "EMAIL_VERIFICATION",
-      createdAt: {
-        gte: oneMinuteAgo,
-      },
-    },
-  });
-
-  if (recentToken) {
-    return genericResponse;
-  }
-
-  // Hitung jumlah permintaan dalam satu jam terakhir
-  const recentTokenCount = await prisma.userToken.count({
-    where: {
-      userId: user.id,
-      type: "EMAIL_VERIFICATION",
-      createdAt: {
-        gte: oneHourAgo,
-      },
-    },
-  });
-
-  if (recentTokenCount >= 5) {
+  if (await isVerificationRateLimited(user.id)) {
     return genericResponse;
   }
 
@@ -507,6 +512,8 @@ export const forgotPasswordService = async (body: ForgotPasswordInput) => {
           <p>Klik tombol berikut untuk membuat password baru:</p>
           <a
             href="${resetUrl}"
+            target="_blank" 
+        rel="noopener noreferrer"
             style="
               display: inline-block;
               padding: 12px 20px;
@@ -644,6 +651,85 @@ export const resetPasswordService = async (body: ResetPasswordInput) => {
       },
     });
   });
+
+  return {
+    message: "Password berhasil diubah. Silakan login kembali.",
+  };
+};
+
+export const changePasswordService = async (
+  userId: bigint,
+  body: ChangePasswordInput,
+) => {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true,
+      password: true,
+      status: true,
+      deletedAt: true,
+    },
+  });
+
+  if (!user || user.deletedAt) {
+    throw new ApiError("Akun tidak ditemukan", 404);
+  }
+
+  if (user.status !== "ACTIVE") {
+    throw new ApiError("Akun tidak aktif", 403);
+  }
+
+  // Akun dengan password wajib memverifikasi password lama.
+  // Akun Google (password NULL) boleh langsung membuat password baru.
+  if (user.password) {
+    if (!body.currentPassword) {
+      throw new ApiError("Password saat ini wajib diisi", 400);
+    }
+
+    const isCurrentPasswordValid = await argon2.verify(
+      user.password,
+      body.currentPassword,
+    );
+
+    if (!isCurrentPasswordValid) {
+      throw new ApiError("Password saat ini salah", 400);
+    }
+
+    const isSameAsOldPassword = await argon2.verify(
+      user.password,
+      body.newPassword,
+    );
+
+    if (isSameAsOldPassword) {
+      throw new ApiError(
+        "Password baru tidak boleh sama dengan password lama",
+        400,
+      );
+    }
+  }
+
+  const hashedPassword = await argon2.hash(body.newPassword);
+  const now = new Date();
+
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: userId },
+      data: {
+        password: hashedPassword,
+      },
+    }),
+    // Cabut semua refresh token agar semua perangkat login ulang.
+    prisma.userToken.updateMany({
+      where: {
+        userId,
+        type: "REFRESH_TOKEN",
+        usedAt: null,
+      },
+      data: {
+        usedAt: now,
+      },
+    }),
+  ]);
 
   return {
     message: "Password berhasil diubah. Silakan login kembali.",
