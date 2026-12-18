@@ -117,7 +117,7 @@ export const deleteInterviewService = async (userId: string, interviewIdStr: str
   const companyId = await resolveCompanyId(userId);
   const existing = await interviewRepo.findInterviewById(toBigIntId(interviewIdStr), companyId);
   if (!existing) throw new ApiError("Interview schedule not found", 404);
-  await interviewRepo.deleteInterviewRecord(existing.id);
+  await interviewRepo.softDeleteInterviewRecord(existing.id);
 };
 
 export const runHMinusOneRemindersService = async () => {

@@ -209,6 +209,7 @@ model InterviewSchedule {
   isSent         Boolean        @default(false)
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
+  deletedAt      DateTime?
   application    JobApplication @relation(fields: [applicationId], references: [id])
 
   @@map("interview_schedules")

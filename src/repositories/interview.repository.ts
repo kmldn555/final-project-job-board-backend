@@ -1,21 +1,29 @@
 // [BE] src/repositories/interview.repository.ts
 import { Prisma } from "../generated/prisma/client.js";
 import { prisma } from "../lib/prisma.js";
-import { InterviewListQuery, UpdateInterviewInput } from "../validators/interview.validator.js";
+import {
+  InterviewListQuery,
+  UpdateInterviewInput,
+} from "../validators/interview.validator.js";
 
 const INTERVIEW_INCLUDE = {
   application: {
     include: {
-      user: { select: { id: true, fullName: true, email: true, profilePic: true } },
-      jobPosting: { select: { id: true, jobTitle: true, city: true, category: true } },
+      user: {
+        select: { id: true, fullName: true, email: true, profilePic: true },
+      },
+      jobPosting: {
+        select: { id: true, jobTitle: true, city: true, category: true },
+      },
     },
   },
 } as const;
 
 export const buildInterviewWhere = (
   companyId: bigint,
-  query: InterviewListQuery
+  query: InterviewListQuery,
 ): Prisma.InterviewScheduleWhereInput => ({
+  deletedAt: null,
   application: {
     jobPosting: {
       companyId,
@@ -34,7 +42,10 @@ export const buildInterviewWhere = (
   }),
 });
 
-export const findCompanyInterviews = (companyId: bigint, query: InterviewListQuery) =>
+export const findCompanyInterviews = (
+  companyId: bigint,
+  query: InterviewListQuery,
+) =>
   prisma.interviewSchedule.findMany({
     where: buildInterviewWhere(companyId, query),
     skip: (query.page - 1) * query.limit,
@@ -43,8 +54,13 @@ export const findCompanyInterviews = (companyId: bigint, query: InterviewListQue
     include: INTERVIEW_INCLUDE,
   });
 
-export const countCompanyInterviews = (companyId: bigint, query: InterviewListQuery) =>
-  prisma.interviewSchedule.count({ where: buildInterviewWhere(companyId, query) });
+export const countCompanyInterviews = (
+  companyId: bigint,
+  query: InterviewListQuery,
+) =>
+  prisma.interviewSchedule.count({
+    where: buildInterviewWhere(companyId, query),
+  });
 
 export const findEligibleCompanyCandidates = (companyId: bigint) =>
   prisma.jobApplication.findMany({
@@ -54,13 +70,20 @@ export const findEligibleCompanyCandidates = (companyId: bigint) =>
     },
     orderBy: [{ isPriority: "desc" }, { createdAt: "asc" }],
     include: {
-      user: { select: { id: true, fullName: true, email: true, profilePic: true } },
+      user: {
+        select: { id: true, fullName: true, email: true, profilePic: true },
+      },
       jobPosting: { select: { id: true, jobTitle: true } },
     },
   });
 
 export const createInterviewBatch = (
-  items: { applicationId: bigint; scheduledAt: Date; locationOrLink: string; notes?: string }[]
+  items: {
+    applicationId: bigint;
+    scheduledAt: Date;
+    locationOrLink: string;
+    notes?: string;
+  }[],
 ) =>
   prisma.$transaction(async (tx) => {
     const created = [];
@@ -80,7 +103,11 @@ export const createInterviewBatch = (
 
 export const findInterviewById = (id: bigint, companyId: bigint) =>
   prisma.interviewSchedule.findFirst({
-    where: { id, application: { jobPosting: { companyId, deletedAt: null } } },
+    where: {
+      id,
+      deletedAt: null,
+      application: { jobPosting: { companyId, deletedAt: null } },
+    },
     include: INTERVIEW_INCLUDE,
   });
 
@@ -91,14 +118,21 @@ export const updateInterviewRecord = (id: bigint, data: UpdateInterviewInput) =>
     include: INTERVIEW_INCLUDE,
   });
 
-export const deleteInterviewRecord = (id: bigint) =>
-  prisma.interviewSchedule.delete({ where: { id } });
+export const softDeleteInterviewRecord = (id: bigint) =>
+  prisma.interviewSchedule.update({
+    where: { id },
+    data: { deletedAt: new Date() },
+  });
 
 export const findUpcomingHMinusOneInterviews = () => {
   const now = new Date();
   const next24h = new Date(now.getTime() + 24 * 60 * 60 * 1000);
   return prisma.interviewSchedule.findMany({
-    where: { isSent: false, scheduledAt: { gte: now, lte: next24h } },
+    where: {
+      deletedAt: null,
+      isSent: false,
+      scheduledAt: { gte: now, lte: next24h },
+    },
     include: {
       application: {
         include: {
@@ -108,7 +142,9 @@ export const findUpcomingHMinusOneInterviews = () => {
               id: true,
               jobTitle: true,
               company: {
-                select: { admin: { select: { id: true, fullName: true, email: true } } },
+                select: {
+                  admin: { select: { id: true, fullName: true, email: true } },
+                },
               },
             },
           },
