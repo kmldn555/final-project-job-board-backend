@@ -16,6 +16,7 @@ import { skillAssessmentRoutes } from "./skill_assessments/skill.assessment.rout
 import { applicantRoutes } from "./routes/applicant.routes.js";
 import { interviewRoutes } from "./routes/interview.routes.js";
 import { startInterviewReminderCron } from "./cron/interviewReminder.cron.js";
+import { analyticsRoutes } from "./routes/analytics.routes.js";
 
 dotenv.config();
 
@@ -42,6 +43,7 @@ app.use("/company", companyRoutes);
 app.use("/admin", applicantRoutes);
 app.use("/admin/jobs", jobRoutes);
 app.use("/admin/interviews", interviewRoutes);
+app.use("/admin/analytics", analyticsRoutes);
 
 startInterviewReminderCron();
 
