@@ -121,6 +121,9 @@ model JobPosting {
   deadline            DateTime
   isPublished         Boolean           @default(false)
   hasPreSelectionTest Boolean           @default(false)
+  employmentType      String            @default("Full-time")
+  workMode            String            @default("On-site")
+  isFeatured          Boolean           @default(false)
   createdAt           DateTime          @default(now())
   updatedAt           DateTime          @updatedAt
   deletedAt           DateTime?
@@ -129,6 +132,9 @@ model JobPosting {
   preSelectionTest    PreSelectionTest?
   saveJobs            SaveJob[]
 
+  @@index([isPublished, createdAt])
+  @@index([category])
+  @@index([city])
   @@map("job_postings")
 }
 

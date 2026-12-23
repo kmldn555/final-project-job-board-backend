@@ -1,5 +1,10 @@
 // [BE] src/validators/job.validator.ts
 import { z } from "zod";
+import {
+  EMPLOYMENT_TYPES,
+  JOB_CATEGORY_IDS,
+  WORK_MODES,
+} from "../constants/jobAttributes.js";
 
 const emptyToUndefined = (val: unknown) =>
   val === "" || val === undefined || val === null ? undefined : val;
@@ -29,7 +34,7 @@ export const upsertJobSchema = z
   .object({
     jobTitle: z.string().trim().min(3, "Job title must be at least 3 characters"),
     description: z.string().trim().min(10, "Job description must be at least 10 characters"),
-    category: z.string().trim().min(2, "Category is required"),
+    category: z.enum(JOB_CATEGORY_IDS, { message: "Kategori tidak dikenal" }),
     province: z.preprocess(emptyToUndefined, z.string().trim().optional()),
     city: z.string().trim().min(2, "City is required"),
     latitude: z.preprocess(parseOptionalNumber, z.number().min(-90).max(90).optional()),
@@ -41,6 +46,15 @@ export const upsertJobSchema = z
     bannerUrl: z.preprocess(emptyToUndefined, z.string().optional()),
     isPublished: z.preprocess(parseBooleanInput, z.boolean().default(false)),
     hasPreSelectionTest: z.preprocess(parseBooleanInput, z.boolean().default(false)),
+    employmentType: z.preprocess(
+      emptyToUndefined,
+      z.enum(EMPLOYMENT_TYPES, { message: "Tipe pekerjaan tidak dikenal" }).default("Full-time"),
+    ),
+    workMode: z.preprocess(
+      emptyToUndefined,
+      z.enum(WORK_MODES, { message: "Work mode tidak dikenal" }).default("On-site"),
+    ),
+    isFeatured: z.preprocess(parseBooleanInput, z.boolean().default(false)),
   })
   .refine((d) => d.salaryMin === undefined || d.salaryMax === undefined || d.salaryMax >= d.salaryMin, {
     message: "Maximum salary must be greater than or equal to minimum salary",

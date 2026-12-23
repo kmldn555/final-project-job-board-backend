@@ -1,15 +1,19 @@
 // [BE] prisma/seed.ts
+import argon2 from "argon2";
 import { prisma } from "../src/lib/prisma.ts";
 import {
-  getAdminSeedData,
-  getCompanySeedData,
-  getApplicantsSeedData,
-  getJobsSeedData,
-  get25QuestionsWithOptions,
+  buildApplicantSeedItem,
   buildApplicationSeedItem,
+  getApplicantsSeedData,
+  get25QuestionsWithOptions,
+  getDeveloperSeedData,
+  getEmployersSeedData,
+  type EmployerJobSeed,
+  type EmployerSeed,
 } from "./seed.data.ts";
 
 const cleanDatabase = async () => {
+  await prisma.companyReview.deleteMany();
   await prisma.interviewSchedule.deleteMany();
   await prisma.preTestAnswer.deleteMany();
   await prisma.jobApplication.deleteMany();
@@ -23,13 +27,20 @@ const cleanDatabase = async () => {
   await prisma.user.deleteMany();
 };
 
-const seedAdminAndCompany = async () => {
-  const admin = await prisma.user.create({ data: getAdminSeedData() });
-  return prisma.company.create({ data: getCompanySeedData(admin.id) });
-};
+const seedAdmin = async (admin: EmployerSeed["admin"]) =>
+  prisma.user.create({
+    data: {
+      fullName: admin.fullName,
+      email: admin.email,
+      password: await argon2.hash(admin.password),
+      phone: admin.phone,
+      role: "ADMIN",
+      isEmailVerified: true,
+    },
+  });
 
-const seedApplicants = async () =>
-  Promise.all(getApplicantsSeedData().map((data) => prisma.user.create({ data })));
+const createJob = (companyId: bigint, job: EmployerJobSeed) =>
+  prisma.jobPosting.create({ data: { ...job, companyId } });
 
 const attachPreTestToJob = async (jobPostingId: bigint) =>
   prisma.preSelectionTest.create({
@@ -40,34 +51,87 @@ const attachPreTestToJob = async (jobPostingId: bigint) =>
     },
   });
 
-const seedJobsAndTests = async (companyId: bigint) => {
-  const jobs = await Promise.all(
-    getJobsSeedData(companyId).map((data) => prisma.jobPosting.create({ data }))
+const seedJobs = async (companyId: bigint, jobs: EmployerJobSeed[]) => {
+  const created = await Promise.all(
+    jobs.map((job) => createJob(companyId, job)),
   );
-  const testJobs = jobs.filter((job) => job.hasPreSelectionTest);
+  const testJobs = created.filter((job) => job.hasPreSelectionTest);
+
   await Promise.all(testJobs.map((job) => attachPreTestToJob(job.id)));
-  return jobs;
+
+  return created;
 };
 
-const seedApplications = async (users: { id: bigint }[], jobs: { id: bigint }[]) =>
+const seedEmployer = async (employer: EmployerSeed) => {
+  const admin = await seedAdmin(employer.admin);
+  const company = await prisma.company.create({
+    data: { ...employer.company, adminId: admin.id },
+  });
+  const jobs = await seedJobs(company.id, employer.jobs);
+
+  return { company, jobs };
+};
+
+const seedApplicants = async () =>
+  Promise.all(
+    getApplicantsSeedData().map(async (data) =>
+      prisma.user.create({
+        data: { ...data, password: await argon2.hash(data.password) },
+      }),
+    ),
+  );
+
+const seedDeveloper = async () => {
+  const developer = getDeveloperSeedData();
+
+  return prisma.user.create({
+    data: {
+      fullName: developer.fullName,
+      email: developer.email,
+      password: await argon2.hash(developer.password),
+      phone: developer.phone,
+      role: "DEVELOPER",
+      isEmailVerified: true,
+    },
+  });
+};
+
+const seedApplications = async (
+  users: { id: bigint }[],
+  jobs: { id: bigint }[],
+) =>
   Promise.all(
     users.map((user, idx) =>
       prisma.jobApplication.create({
-        data: buildApplicationSeedItem(user.id, jobs[idx % jobs.length].id, idx),
-      })
-    )
+        data: buildApplicationSeedItem(
+          user.id,
+          jobs[idx % jobs.length].id,
+          idx,
+        ),
+      }),
+    ),
   );
 
 const runSeed = async () => {
   await cleanDatabase();
-  const company = await seedAdminAndCompany();
+
+  const employers = await Promise.all(getEmployersSeedData().map(seedEmployer));
+  const jobs = employers.flatMap((employer) => employer.jobs);
   const applicants = await seedApplicants();
-  const jobs = await seedJobsAndTests(company.id);
+
+  await seedDeveloper();
   await seedApplications(applicants, jobs);
+
+  console.log(
+    `Seed selesai: ${employers.length} perusahaan, ${jobs.length} lowongan, ${applicants.length} pelamar, 1 developer.`,
+  );
 };
 
 runSeed()
-  .catch(() => process.exit(1))
+  .catch((error) => {
+    console.error(error);
+    process.exit(1);
+  })
   .finally(async () => {
     await prisma.$disconnect();
   });
