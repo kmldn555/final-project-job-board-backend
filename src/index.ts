@@ -1,5 +1,8 @@
 import { app } from "./app.js";
+import { startInterviewReminderCron } from "./cron/interviewReminder.cron.js";
 import { verifyMailerConnection } from "./lib/mailer.js";
+
+startInterviewReminderCron();
 
 // Verify mailer connection
 verifyMailerConnection().catch((error) => {

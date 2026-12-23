@@ -8,7 +8,7 @@ import {
 import { validate } from "../middleware/validation.middleware.js";
 import { createCompanyReviewSchema, getCompanyReviewsQuerySchema } from "./company.review.validator.js";
 
-const companyReviewRoutes = express.Router();
+export const companyReviewRoutes = express.Router();
 
 // get job title for form
 companyReviewRoutes.get(
@@ -36,5 +36,3 @@ companyReviewRoutes.get(
   validate(getCompanyReviewsQuerySchema, "query"),
   getCompanyReviewsController,
 );
-
-export { companyReviewRoutes };

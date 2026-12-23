@@ -2,7 +2,6 @@
 import argon2 from "argon2";
 import { prisma } from "../src/lib/prisma.ts";
 import {
-  buildApplicantSeedItem,
   buildApplicationSeedItem,
   getApplicantsSeedData,
   get25QuestionsWithOptions,
@@ -24,6 +23,7 @@ const cleanDatabase = async () => {
   await prisma.jobPosting.deleteMany();
   await prisma.company.deleteMany();
   await prisma.userProfile.deleteMany();
+  await prisma.userToken.deleteMany();
   await prisma.user.deleteMany();
 };
 
@@ -99,8 +99,8 @@ const seedDeveloper = async () => {
 const seedApplications = async (
   users: { id: bigint }[],
   jobs: { id: bigint }[],
-) =>
-  Promise.all(
+) => {
+  const applications = await Promise.all(
     users.map((user, idx) =>
       prisma.jobApplication.create({
         data: buildApplicationSeedItem(
@@ -111,6 +111,29 @@ const seedApplications = async (
       }),
     ),
   );
+
+  // Sediakan 3 jadwal interview (H+6 jam, H+18 jam, H+72 jam) agar fitur
+  // interview scheduling dan cron pengingat H-1 punya data demo.
+  const interviewApplications = applications
+    .filter((application) => application.status === "INTERVIEW")
+    .slice(0, 3);
+  const now = Date.now();
+  const offsetsHours = [6, 18, 72];
+
+  for (let index = 0; index < interviewApplications.length; index += 1) {
+    await prisma.interviewSchedule.create({
+      data: {
+        applicationId: interviewApplications[index].id,
+        scheduledAt: new Date(now + offsetsHours[index] * 3600 * 1000),
+        locationOrLink: `https://meet.google.com/hirehub-room-${index + 1}`,
+        notes: "Technical & Culture Fit Interview",
+        isSent: index === 1,
+      },
+    });
+  }
+
+  return applications;
+};
 
 const runSeed = async () => {
   await cleanDatabase();
@@ -123,7 +146,7 @@ const runSeed = async () => {
   await seedApplications(applicants, jobs);
 
   console.log(
-    `Seed selesai: ${employers.length} perusahaan, ${jobs.length} lowongan, ${applicants.length} pelamar, 1 developer.`,
+    `Seed selesai: ${employers.length} perusahaan, ${jobs.length} lowongan, ${applicants.length} pelamar, 1 developer, 15 lamaran, 3 interview.`,
   );
 };
 
