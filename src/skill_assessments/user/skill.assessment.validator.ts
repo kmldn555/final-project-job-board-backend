@@ -78,6 +78,10 @@ export const getUserAssessmentHistoryQuerySchema = z.object({
   page: z.coerce.number().int().positive().default(1),
 
   take: z.coerce.number().int().positive().max(100).default(9),
+
+  search: z.string().trim().max(100).optional(),
+
+  status: z.enum(["PASSED", "FAILED", "IN_PROGRESS"]).optional(),
 });
 
 export type UserAssessmentHistoryQueryParams = z.infer<
