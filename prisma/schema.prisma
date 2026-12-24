@@ -237,15 +237,16 @@ model Payment {
 }
 
 model Subscription {
-  id        BigInt             @id @default(autoincrement())
-  userId    BigInt
-  planId    BigInt
-  startDate DateTime?
-  endDate   DateTime?
-  status    SubscriptionStatus @default(PENDING)
-  payments  Payment[]
-  plan      SubscriptionPlan   @relation(fields: [planId], references: [id])
-  user      User               @relation(fields: [userId], references: [id])
+  id                 BigInt              @id @default(autoincrement())
+  userId             BigInt
+  planId             BigInt
+  startDate          DateTime?
+  endDate            DateTime?
+  status             SubscriptionStatus  @default(PENDING)
+  payments           Payment[]
+  plan               SubscriptionPlan    @relation(fields: [planId], references: [id])
+  user               User                @relation(fields: [userId], references: [id])
+  assessmentAttempts AssessmentAttempt[]
 
   @@map("subscriptions")
 }
@@ -324,6 +325,7 @@ model AssessmentAttempt {
   id                BigInt                  @id @default(autoincrement())
   userId            BigInt
   assessmentId      BigInt
+  subscriptionId    BigInt
   status            AssessmentAttemptStatus @default(IN_PROGRESS)
   startedAt         DateTime                @default(now())
   expiresAt         DateTime
@@ -333,6 +335,7 @@ model AssessmentAttempt {
   assessmentAnswers AssessmentAnswer[]
   assessment        Assessment              @relation(fields: [assessmentId], references: [id])
   user              User                    @relation(fields: [userId], references: [id])
+  subscription      Subscription            @relation(fields: [subscriptionId], references: [id])
   certificate       Certificate?
 
   @@map("assessment_attempts")

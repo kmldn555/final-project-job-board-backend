@@ -14,6 +14,7 @@ import { wilayahRoutes } from "./routes/wilayah.routes.js";
 import { preTestRoutes } from "./routes/preTest.routes.js";
 import { skillAssessmentRoutes } from "./skill_assessments/skill.assessment.route.js";
 import { applicantRoutes } from "./routes/applicant.routes.js";
+import { userSkillAssessmentRoutes } from "./skill_assessments/user/skill.assessment.route.js";
 import { interviewRoutes } from "./routes/interview.routes.js";
 import { startInterviewReminderCron } from "./cron/interviewReminder.cron.js";
 import { analyticsRoutes } from "./routes/analytics.routes.js";
@@ -42,6 +43,7 @@ app.use("/profile", profileRoutes);
 app.use("/company", companyRoutes);
 app.use("/admin", applicantRoutes);
 app.use("/admin/jobs", jobRoutes);
+app.use("/api/user", userSkillAssessmentRoutes);
 app.use("/admin/interviews", interviewRoutes);
 app.use("/admin/analytics", analyticsRoutes);
 
