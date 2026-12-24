@@ -570,18 +570,20 @@ export const getUserAssessmentHistoryService = async (
   query: UserAssessmentHistoryQueryParams,
   userId: string,
 ) => {
-  const { page, take } = query;
+  const { page, take, search, status } = query;
 
   // 1. Pastikan user memiliki subscription aktif.
+  const now = new Date();
+
   const activeSubscription = await prisma.subscription.findFirst({
     where: {
       userId: BigInt(userId),
       status: "ACTIVE",
       startDate: {
-        lte: new Date(),
+        lte: now,
       },
       endDate: {
-        gt: new Date(),
+        gt: now,
       },
     },
     select: {
@@ -593,44 +595,109 @@ export const getUserAssessmentHistoryService = async (
     throw new ApiError("Active subscription required", 403);
   }
 
-  // 2. Hitung posisi data berdasarkan pagination.
-  const skip = (page - 1) * take;
+  // 2. Filter dasar berdasarkan user.
+  const where = {
+    userId: BigInt(userId),
 
-  // 3. Ambil data riwayat assessment.
-  const attempts = await prisma.assessmentAttempt.findMany({
-    where: {
-      userId: BigInt(userId),
-    },
-    select: {
-      id: true,
-      startedAt: true,
-      submittedAt: true,
-      status: true,
-      score: true,
+    // Filter berdasarkan status.
+    ...(status === "PASSED" && {
+      status: "SUBMITTED" as const,
       isPassed: true,
+    }),
+
+    ...(status === "FAILED" && {
+      status: "SUBMITTED" as const,
+      isPassed: false,
+    }),
+
+    ...(status === "IN_PROGRESS" && {
+      status: "IN_PROGRESS" as const,
+    }),
+
+    // Search berdasarkan assessment title dan skill name.
+    ...(search && {
       assessment: {
-        select: {
-          id: true,
-          title: true,
-          skillName: true,
+        is: {
+          OR: [
+            {
+              title: {
+                contains: search,
+                mode: "insensitive" as const,
+              },
+            },
+            {
+              skillName: {
+                contains: search,
+                mode: "insensitive" as const,
+              },
+            },
+          ],
         },
       },
-    },
-    orderBy: {
-      startedAt: "desc",
-    },
-    skip,
-    take,
-  });
+    }),
+  };
 
-  // 4. Hitung total riwayat assessment.
-  const totalItems = await prisma.assessmentAttempt.count({
-    where: {
-      userId: BigInt(userId),
-    },
-  });
+  // 3. Filter summary tidak mengikuti search dan status.
+  const summaryWhere = {
+    userId: BigInt(userId),
+    status: "SUBMITTED" as const,
+  };
 
-  // 5. Ubah BigInt ID menjadi string.
+  // 4. Hitung posisi data.
+  const skip = (page - 1) * take;
+
+  // 5. Ambil data, pagination, dan summary secara paralel.
+  const [attempts, totalItems, totalAttempts, passedAttempts, failedAttempts] =
+    await Promise.all([
+      prisma.assessmentAttempt.findMany({
+        where,
+        select: {
+          id: true,
+          startedAt: true,
+          submittedAt: true,
+          status: true,
+          score: true,
+          isPassed: true,
+          assessment: {
+            select: {
+              id: true,
+              title: true,
+              skillName: true,
+              badgeIconUrl: true,
+            },
+          },
+        },
+        orderBy: {
+          startedAt: "desc",
+        },
+        skip,
+        take,
+      }),
+
+      prisma.assessmentAttempt.count({
+        where,
+      }),
+
+      prisma.assessmentAttempt.count({
+        where: summaryWhere,
+      }),
+
+      prisma.assessmentAttempt.count({
+        where: {
+          ...summaryWhere,
+          isPassed: true,
+        },
+      }),
+
+      prisma.assessmentAttempt.count({
+        where: {
+          ...summaryWhere,
+          isPassed: false,
+        },
+      }),
+    ]);
+
+  // 6. Ubah BigInt ID menjadi string.
   return {
     attempts: attempts.map((attempt) => ({
       ...attempt,
@@ -641,12 +708,19 @@ export const getUserAssessmentHistoryService = async (
       },
     })),
 
-    // 6. Informasi pagination.
+    // 7. Informasi pagination.
     pagination: {
       page,
       take,
       totalItems,
       totalPages: Math.ceil(totalItems / take),
+    },
+
+    // 8. Summary seluruh submitted attempts.
+    summary: {
+      totalAttempts,
+      passedAttempts,
+      failedAttempts,
     },
   };
 };
