@@ -389,13 +389,13 @@ model Certificate {
   userId          BigInt
   assessmentId    BigInt
   recipientName   String
-  certificateUrl  String
+  assessmentName  String
+  certificateUrl  String?
   issuedAt        DateTime          @default(now())
   assessment      Assessment        @relation(fields: [assessmentId], references: [id])
   attempt         AssessmentAttempt @relation(fields: [attemptId], references: [id])
   user            User              @relation(fields: [userId], references: [id])
 
-  @@unique([userId, assessmentId])
   @@map("certificates")
 }
 
