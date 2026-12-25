@@ -1,13 +1,10 @@
 import type { NextFunction, Request, Response } from "express";
 import { ZodError } from "zod";
-import {
-  assessmentStatusSchema,
-  createAssessmentDraftSchema,
-  publishAssessmentSchema,
-} from "../skill.assessment.validator.js";
-import { ApiError } from "../../utils/api-error.js";
+import { assessmentStatusSchema, updateAssessmentDraftSchema, updateAssessmentPublishSchema } from "../skill.assessment.validator.js";
+import { ApiError } from "../../../utils/api-error.js";
 
-export const validateCreateAssessment = (
+
+export const validateUpdateAssessment = (
   req: Request,
   _res: Response,
   next: NextFunction,
@@ -19,18 +16,13 @@ export const validateCreateAssessment = (
     // 2. Pilih schema berdasarkan status
     const schema =
       status === "DRAFT"
-        ? createAssessmentDraftSchema
-        : publishAssessmentSchema;
+        ? updateAssessmentDraftSchema
+        : updateAssessmentPublishSchema;
 
     // 3. Validasi data assessment
     const validatedData = schema.parse(req.body);
 
-    // 4. Validasi keberadaan badge image
-    if (status === "PUBLISHED" && !req.file) {
-      throw new ApiError("Badge image is required for publishing", 400);
-    }
-
-    // 5. Simpan data tervalidasi
+    // 4. Simpan data tervalidasi
     req.body = {
       ...validatedData,
       status,

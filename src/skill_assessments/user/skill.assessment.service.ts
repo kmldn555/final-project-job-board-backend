@@ -1,5 +1,6 @@
 import { prisma } from "../../lib/prisma.js";
 import { ApiError } from "../../utils/api-error.js";
+import { issueCertificateService } from "../certificates/certificates.service.js";
 import type {
   SaveAssessmentAnswerBody,
   SaveAssessmentAnswerParams,
@@ -158,7 +159,10 @@ export const finalizeAssessmentAttempt = async (attemptId: string) => {
     // 3. Hitung hasil assessment.
     const result = calculateAssessmentResult(attempt.assessmentAnswers);
 
-    // 4. Update hanya jika status masih IN_PROGRESS.
+    // 4. Tentukan waktu submit.
+    const submittedAt = new Date();
+
+    // 5. Update hanya jika status masih IN_PROGRESS.
     const updatedAttempt = await tx.assessmentAttempt.updateMany({
       where: {
         id: attempt.id,
@@ -166,20 +170,28 @@ export const finalizeAssessmentAttempt = async (attemptId: string) => {
       },
       data: {
         status: "SUBMITTED",
-        submittedAt: new Date(),
+        submittedAt,
         score: result.score,
         isPassed: result.isPassed,
       },
     });
 
-    // 5. Jika tidak ada record yang diubah, berarti sudah diproses.
+    // 6. Jika tidak ada record yang diubah, berarti sudah diproses.
     if (updatedAttempt.count === 0) {
       return null;
     }
 
+    // 7. Terbitkan sertifikat jika user lulus.
+    const certificate = result.isPassed
+      ? await issueCertificateService(tx, attempt.id)
+      : null;
+
+    // 8. Kembalikan hasil assessment dan certificate.
     return {
       attemptId: attempt.id.toString(),
       ...result,
+      passDate: submittedAt,
+      certificate,
     };
   });
 };
@@ -730,7 +742,6 @@ export const getUserAssessmentResultService = async (
   attemptId: string,
   userId: string,
 ) => {
-  // 1. Cari attempt milik user yang sedang login.
   const attempt = await prisma.assessmentAttempt.findFirst({
     where: {
       id: BigInt(attemptId),
@@ -743,7 +754,6 @@ export const getUserAssessmentResultService = async (
       isPassed: true,
       submittedAt: true,
 
-      // 2. Ambil informasi assessment.
       assessment: {
         select: {
           title: true,
@@ -751,7 +761,6 @@ export const getUserAssessmentResultService = async (
         },
       },
 
-      // 3. Ambil jawaban untuk menghitung jumlah benar dan salah.
       assessmentAnswers: {
         select: {
           selectedOption: {
@@ -761,6 +770,16 @@ export const getUserAssessmentResultService = async (
           },
         },
       },
+
+      // Ambil certificate jika tersedia.
+      certificate: {
+        select: {
+          id: true,
+          certificateCode: true,
+          certificateUrl: true,
+          issuedAt: true,
+        },
+      },
     },
   });
 
@@ -768,15 +787,12 @@ export const getUserAssessmentResultService = async (
     throw new ApiError("Assessment attempt not found", 404);
   }
 
-  // 4. Pastikan assessment sudah disubmit.
   if (attempt.status !== "SUBMITTED") {
     throw new ApiError("Assessment result is not available", 409);
   }
 
-  // 5. Hitung jumlah jawaban benar dan salah.
   const result = calculateAssessmentResult(attempt.assessmentAnswers);
 
-  // 6. Kembalikan hasil assessment.
   return {
     attemptId: attempt.id.toString(),
     title: attempt.assessment.title,
@@ -787,5 +803,13 @@ export const getUserAssessmentResultService = async (
     correctCount: result.correctCount,
     incorrectCount: result.incorrectCount,
     submittedAt: attempt.submittedAt,
+
+    // Certificate bisa null jika tidak ada.
+    certificate: attempt.certificate
+      ? {
+          ...attempt.certificate,
+          id: attempt.certificate.id.toString(),
+        }
+      : null,
   };
 };
