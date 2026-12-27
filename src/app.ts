@@ -16,9 +16,15 @@ import { applicantRoutes } from "./routes/applicant.routes.js";
 import { publicJobRoutes } from "./routes/publicJob.routes.js";
 import { publicCompanyRoutes } from "./routes/publicCompany.routes.js";
 import { meRoutes } from "./routes/me.routes.js";
-import { skillAssessmentRoutes } from "./skill_assessments/skill.assessment.route.js";
+
 import { interviewRoutes } from "./routes/interview.routes.js";
 import { analyticsRoutes } from "./routes/analytics.routes.js";
+import { skillAssessmentRoutes } from "./skill_assessments/developer/skill.assessment.route.js";
+import {
+  publicCertificatesRoutes,
+  userCertificatesRoutes,
+} from "./skill_assessments/certificates/certificates.route.js";
+import { userSkillAssessmentRoutes } from "./skill_assessments/user/skill.assessment.route.js";
 
 export const createApp = () => {
   const app = express();
@@ -48,6 +54,9 @@ export const createApp = () => {
   app.use("/admin/jobs", jobRoutes);
   app.use("/admin/interviews", interviewRoutes);
   app.use("/admin/analytics", analyticsRoutes);
+  app.use("/api/user", userCertificatesRoutes);
+  app.use("/api", publicCertificatesRoutes);
+  app.use("/api/user", userSkillAssessmentRoutes);
 
   // Error handling
   app.use(notFoundError);
