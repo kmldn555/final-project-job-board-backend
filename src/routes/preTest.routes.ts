@@ -38,3 +38,11 @@ preTestRoutes.post(
   requireVerifiedEmail,
   preTestController.submitApplicantPreTestHandler
 );
+
+// Add to [BE] src/routes/preTest.routes.ts
+preTestRoutes.delete(
+  "/admin/jobs/:jobId/pre-test",
+  authMiddleware,
+  authorizeRole("ADMIN"),
+  preTestController.deleteAdminPreTestHandler
+);

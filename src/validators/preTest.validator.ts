@@ -1,39 +1,54 @@
 // [BE] src/validators/preTest.validator.ts
 import { z } from "zod";
 
-export const pretestOptionInputSchema = z.object({
-  option: z.string().trim().min(1, "Option text is required"),
+const optionSchema = z.object({
+  option: z.string().trim(),
   isCorrect: z.boolean(),
 });
 
-export const preTestQuestionInputSchema = z.object({
-  questionText: z.string().trim().min(5, "Question must be at least 5 characters"),
-  options: z
-    .array(pretestOptionInputSchema)
-    .length(4, "Each question must have exactly 4 options")
-    .refine((opts) => opts.filter((o) => o.isCorrect).length === 1, {
-      message: "Each question must have exactly 1 correct answer",
-    }),
+const questionSchema = z.object({
+  questionText: z.string().trim(),
+  options: z.array(optionSchema).min(2, "Each question must have at least 2 options"),
 });
 
-export const savePreTestSchema = z.object({
-  passingScore: z.coerce.number().int().min(1).max(100).default(70),
-  questions: z
-    .array(preTestQuestionInputSchema)
-    .length(25, "Pre-selection test must contain exactly 25 questions"),
-});
+export const savePreTestSchema = z
+  .object({
+    passingScore: z.coerce.number().int().min(1).max(100).default(70),
+    durationMinutes: z.coerce.number().int().min(1).max(300).default(30),
+    isPublished: z.boolean().default(false),
+    questions: z.array(questionSchema),
+  })
+  .superRefine((data, ctx) => {
+    if (!data.isPublished) return; // Drafts allow incomplete questions
+    if (data.questions.length === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Add at least 1 question before publishing",
+        path: ["questions"],
+      });
+      return;
+    }
+    data.questions.forEach((q, idx) => {
+      const validOpts = q.options.every((o) => o.option.length > 0);
+      const correctCount = q.options.filter((o) => o.isCorrect).length;
+      if (q.questionText.length < 5 || !validOpts || correctCount !== 1) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `Question #${idx + 1} must have text (min 5 chars), all options filled, and exactly 1 correct answer`,
+          path: ["questions", idx],
+        });
+      }
+    });
+  });
 
 export const submitPreTestSchema = z.object({
-  answers: z
-    .array(
-      z.object({
-        questionId: z.string().min(1, "Question ID is required"),
-        selectedOptionId: z.string().min(1, "Selected option ID is required"),
-      })
-    )
-    .length(25, "You must answer all 25 questions before submitting"),
+  answers: z.array(
+    z.object({
+      questionId: z.string().min(1),
+      selectedOptionId: z.string().min(1),
+    })
+  ),
 });
 
-export type PreTestQuestionInput = z.infer<typeof preTestQuestionInputSchema>;
 export type SavePreTestInput = z.infer<typeof savePreTestSchema>;
 export type SubmitPreTestInput = z.infer<typeof submitPreTestSchema>;

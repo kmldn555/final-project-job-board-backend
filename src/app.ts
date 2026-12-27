@@ -16,9 +16,9 @@ import { applicantRoutes } from "./routes/applicant.routes.js";
 import { publicJobRoutes } from "./routes/publicJob.routes.js";
 import { publicCompanyRoutes } from "./routes/publicCompany.routes.js";
 import { meRoutes } from "./routes/me.routes.js";
-import { skillAssessmentRoutes } from "./skill_assessments/skill.assessment.route.js";
 import { interviewRoutes } from "./routes/interview.routes.js";
 import { analyticsRoutes } from "./routes/analytics.routes.js";
+import { skillAssessmentRoutes } from "./skill_assessments/developer/skill.assessment.route.js";
 
 export const createApp = () => {
   const app = express();
