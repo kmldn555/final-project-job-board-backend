@@ -88,7 +88,7 @@ export const createBatchInterviewsService = async (
     );
   }
 
-  const created = await interviewRepo.createInterviewBatch(companyId, mapped);
+  const created = await interviewRepo.createInterviewBatch(mapped);
   await Promise.all(
     created.map((rec) =>
       sendInterviewInvitationEmail(
