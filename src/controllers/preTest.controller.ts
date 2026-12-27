@@ -30,11 +30,14 @@ export const saveAdminPreTestHandler = async (req: Request, res: Response, next:
   }
 };
 
-export const getApplicantPreTestHandler = async (req: Request, res: Response, next: NextFunction) => {
+export const getApplicantPreTestHandler = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
   try {
     const result = await preTestService.getApplicantPreTestService(
-      req.user!.userId,
-      String(req.params.jobId),
+      String(req.params.jobId)
     );
     return sendSuccess(res, "Test questions loaded successfully", result);
   } catch (err) {
@@ -51,6 +54,15 @@ export const submitApplicantPreTestHandler = async (req: Request, res: Response,
       body
     );
     return sendSuccess(res, "Test answers submitted and graded successfully", result);
+  } catch (err) {
+    return next(err);
+  }
+};
+
+export const deleteAdminPreTestHandler = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    await preTestService.deleteAdminPreTestService(req.user!.userId, String(req.params.jobId));
+    return sendSuccess(res, "Pre-selection test deleted successfully");
   } catch (err) {
     return next(err);
   }
