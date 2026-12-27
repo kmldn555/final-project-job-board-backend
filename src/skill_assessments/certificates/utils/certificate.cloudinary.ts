@@ -1,13 +1,14 @@
 import axios from "axios";
-import crypto from "crypto";
-import { ApiError } from "../../utils/api-error.js";
+import crypto from "node:crypto";
 import FormData from "form-data";
+
+import { ApiError } from "../../../utils/api-error.js";
 
 const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
 const apiKey = process.env.CLOUDINARY_API_KEY;
 const apiSecret = process.env.CLOUDINARY_API_SECRET;
 
-const FOLDER = "jobboard/assessment-badges";
+const FOLDER = "jobboard/certificates";
 
 const validateCloudinaryConfig = () => {
   if (!cloudName || !apiKey || !apiSecret) {
@@ -15,7 +16,9 @@ const validateCloudinaryConfig = () => {
   }
 };
 
-const generateSignature = (params: Record<string, string | number>): string => {
+const generateSignature = (
+  params: Record<string, string | number | boolean>,
+): string => {
   const sortedParams = Object.keys(params)
     .sort()
     .map((key) => `${key}=${params[key]}`)
@@ -27,34 +30,40 @@ const generateSignature = (params: Record<string, string | number>): string => {
     .digest("hex");
 };
 
-// Upload badge assessment
-export const uploadAssessmentBadge = async (
+// Upload certificate PDF
+export const uploadCertificateToCloudinary = async (
   file: Express.Multer.File,
+  certificateCode: string,
 ): Promise<{ secureUrl: string; publicId: string }> => {
   validateCloudinaryConfig();
 
   const timestamp = Math.floor(Date.now() / 1000);
+  const publicId = `${certificateCode}.pdf`;
 
   const signature = generateSignature({
     folder: FOLDER,
+    public_id: publicId,
+    overwrite: true,
     timestamp,
   });
 
   const formData = new FormData();
 
   formData.append("file", file.buffer, {
-    filename: file.originalname,
-    contentType: file.mimetype,
+    filename: `${certificateCode}.pdf`,
+    contentType: "application/pdf",
   });
 
   formData.append("folder", FOLDER);
+  formData.append("public_id", publicId);
+  formData.append("overwrite", "true");
   formData.append("api_key", apiKey!);
   formData.append("timestamp", timestamp.toString());
   formData.append("signature", signature);
 
   try {
     const response = await axios.post(
-      `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
+      `https://api.cloudinary.com/v1_1/${cloudName}/raw/upload`,
       formData,
       {
         headers: formData.getHeaders(),
@@ -66,39 +75,6 @@ export const uploadAssessmentBadge = async (
       publicId: response.data.public_id,
     };
   } catch {
-    throw new ApiError("Failed to upload assessment badge", 500);
-  }
-};
-
-// Delete badge assessment
-export const deleteAssessmentBadge = async (
-  publicId: string,
-): Promise<void> => {
-  validateCloudinaryConfig();
-
-  const timestamp = Math.floor(Date.now() / 1000);
-
-  const signature = generateSignature({
-    public_id: publicId,
-    timestamp,
-  });
-
-  const formData = new FormData();
-
-  formData.append("public_id", publicId);
-  formData.append("api_key", apiKey!);
-  formData.append("timestamp", timestamp.toString());
-  formData.append("signature", signature);
-
-  try {
-    await axios.post(
-      `https://api.cloudinary.com/v1_1/${cloudName}/image/destroy`,
-      formData,
-      {
-        headers: formData.getHeaders(),
-      },
-    );
-  } catch {
-    throw new ApiError("Failed to delete assessment badge", 500);
+    throw new ApiError("Failed to upload certificate PDF", 500);
   }
 };

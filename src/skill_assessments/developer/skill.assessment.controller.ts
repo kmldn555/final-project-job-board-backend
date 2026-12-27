@@ -10,7 +10,7 @@ import {
   AssessmentQueryParams,
   UpdateAssessmentRequestInput,
 } from "./skill.assessment.validator.js";
-import { ApiError } from "../utils/api-error.js";
+import { ApiError } from "../../utils/api-error.js";
 
 export const getAssessmentsController = async (req: Request, res: Response) => {
   const query = res.locals.validatedQuery as AssessmentQueryParams;

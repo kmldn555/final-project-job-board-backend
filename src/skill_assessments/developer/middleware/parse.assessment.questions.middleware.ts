@@ -1,5 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
-import { ApiError } from "../../utils/api-error.js";
+import { ApiError } from "../../../utils/api-error.js";
+
+
 
 export const parseAssessmentQuestions = (
   req: Request,
