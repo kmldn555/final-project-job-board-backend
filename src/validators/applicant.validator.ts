@@ -5,11 +5,13 @@ const emptyToUndefined = (val: unknown) =>
   val === "" || val === undefined || val === null ? undefined : val;
 
 export const APPLICATION_STATUS_ENUM = z.enum([
+  "PENDING_TEST",
   "PENDING",
   "PROCESSED",
   "INTERVIEW",
   "ACCEPTED",
   "REJECTED",
+  "WITHDRAWN",
 ]);
 
 export const applicantListQuerySchema = z.object({

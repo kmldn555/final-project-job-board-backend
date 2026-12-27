@@ -21,6 +21,14 @@ import {
 
 const MAX_PHOTO_SIZE = 1024 * 1024; // 1 MB
 
+export type ProfileEmailVerificationDeps = {
+  sendVerificationEmail: (userId: bigint, email: string) => Promise<boolean>;
+};
+
+const defaultEmailVerificationDeps: ProfileEmailVerificationDeps = {
+  sendVerificationEmail,
+};
+
 const toNumberOrNull = (value: unknown): number | null => {
   if (value === null || value === undefined) {
     return null;
@@ -108,6 +116,7 @@ export const getMyProfileService = async (userId: bigint) => {
 export const updateMyProfileService = async (
   userId: bigint,
   body: UpdateProfileInput,
+  emailDeps: ProfileEmailVerificationDeps = defaultEmailVerificationDeps,
 ) => {
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -223,6 +232,7 @@ export const updateMyProfileService = async (
       throw new ApiError(
         "Terlalu banyak permintaan verifikasi email. Silakan coba lagi nanti.",
         429,
+        "VERIFICATION_RATE_LIMITED",
       );
     }
   }
@@ -278,17 +288,26 @@ export const updateMyProfileService = async (
   let emailVerificationSent: boolean | undefined;
 
   if (emailChanged && normalizedEmail) {
-    emailVerificationSent = await sendVerificationEmail(
+    emailVerificationSent = await emailDeps.sendVerificationEmail(
       userId,
       normalizedEmail,
     );
   }
 
   const profileResponse = await getMyProfileService(userId);
+  const requiresEmailVerification = Boolean(emailChanged && normalizedEmail);
+
+  const message = requiresEmailVerification
+    ? emailVerificationSent
+      ? "Profil berhasil diperbarui. Email berhasil diubah; cek inbox email baru untuk verifikasi."
+      : "Profil berhasil diperbarui, tetapi email verifikasi gagal dikirim. Gunakan tombol kirim ulang di banner verifikasi."
+    : "Profil berhasil diperbarui";
 
   return {
-    message: "Profil berhasil diperbarui",
-    ...(emailChanged ? { emailVerificationSent } : {}),
+    message,
+    ...(requiresEmailVerification
+      ? { emailVerificationSent: Boolean(emailVerificationSent) }
+      : {}),
     ...profileResponse,
   };
 };
@@ -379,9 +398,6 @@ export const removeProfilePhotoService = async (userId: bigint) => {
   };
 };
 
-/**
- * Dipakai fitur Apply Job: tolak lamaran jika profil wajib belum lengkap.
- */
 export const assertProfileComplete = async (userId: bigint) => {
   const profile = await prisma.userProfile.findUnique({
     where: { userId },
@@ -401,4 +417,53 @@ export const assertProfileComplete = async (userId: bigint) => {
   }
 
   return profile;
+};
+
+export const deleteMyAccountService = async (userId: bigint) => {
+  const now = new Date();
+
+  await prisma.$transaction(async (tx) => {
+    // Kunci baris user agar soft delete tidak balapan dengan rotasi refresh
+    // token yang sedang berjalan.
+    await tx.$queryRaw`SELECT id FROM "users" WHERE id = ${userId} FOR UPDATE`;
+
+    const user = await tx.user.findUnique({
+      where: { id: userId },
+      select: { role: true, status: true, deletedAt: true },
+    });
+
+    if (!user || user.deletedAt) {
+      throw new ApiError("Akun tidak ditemukan", 404);
+    }
+
+    if (user.status !== "ACTIVE") {
+      throw new ApiError("Akun tidak aktif", 403);
+    }
+
+    if (user.role !== "USER") {
+      throw new ApiError(
+        "Hapus akun mandiri hanya tersedia untuk akun pelamar (USER).",
+        403,
+        "ACCOUNT_DELETE_NOT_ALLOWED",
+      );
+    }
+
+    const updated = await tx.user.updateMany({
+      where: { id: userId, status: "ACTIVE", deletedAt: null },
+      data: { status: "INACTIVE", deletedAt: now },
+    });
+
+    if (updated.count !== 1) {
+      throw new ApiError("Akun tidak ditemukan", 404);
+    }
+
+    await tx.userToken.updateMany({
+      where: { userId, usedAt: null },
+      data: { usedAt: now },
+    });
+  });
+
+  return {
+    message: "Akun berhasil dihapus. Kamu telah keluar dari sesi ini.",
+  };
 };

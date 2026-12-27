@@ -9,8 +9,20 @@ import { extractCloudinaryPublicId } from "../utils/cloudinary-url.js";
 import { detectImageType } from "../utils/image.js";
 import { ApiError } from "../utils/api-error.js";
 import type { UpdateCompanyProfileInput } from "../validations/company.validation.js";
+import {
+  isVerificationRateLimited,
+  sendVerificationEmail,
+} from "./auth.service.js";
 
 const MAX_IMAGE_SIZE = 1024 * 1024; // 1 MB
+
+export type CompanyEmailVerificationDeps = {
+  sendVerificationEmail: (userId: bigint, email: string) => Promise<boolean>;
+};
+
+const defaultEmailVerificationDeps: CompanyEmailVerificationDeps = {
+  sendVerificationEmail,
+};
 
 type CompanyRow = {
   id: bigint;
@@ -92,8 +104,25 @@ export const getMyCompanyService = async (userId: bigint) => {
 export const updateMyCompanyService = async (
   userId: bigint,
   body: UpdateCompanyProfileInput,
+  emailDeps: CompanyEmailVerificationDeps = defaultEmailVerificationDeps,
 ) => {
-  const company = await findMyCompany(userId);
+  const [company, admin] = await Promise.all([
+    findMyCompany(userId),
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        status: true,
+        deletedAt: true,
+      },
+    }),
+  ]);
+
+  if (!admin || admin.deletedAt || admin.role !== "ADMIN") {
+    throw new ApiError("Akun admin tidak ditemukan", 404);
+  }
 
   const {
     name,
@@ -123,6 +152,35 @@ export const updateMyCompanyService = async (
     throw new ApiError("Tidak ada data yang diubah", 400);
   }
 
+  const normalizedEmail =
+    email !== undefined ? email.trim().toLowerCase() : undefined;
+
+  // ADMIN = company: email perusahaan juga dipakai sebagai email login admin.
+  // Jika berubah, akun admin wajib verifikasi ulang lewat email baru.
+  const changedAdminEmail =
+    normalizedEmail !== undefined && normalizedEmail !== admin.email
+      ? normalizedEmail
+      : null;
+
+  if (changedAdminEmail) {
+    const existingUser = await prisma.user.findUnique({
+      where: { email: changedAdminEmail },
+      select: { id: true },
+    });
+
+    if (existingUser && existingUser.id !== userId) {
+      throw new ApiError("Email sudah terdaftar", 409);
+    }
+
+    if (await isVerificationRateLimited(userId)) {
+      throw new ApiError(
+        "Terlalu banyak permintaan verifikasi email. Silakan coba lagi nanti.",
+        429,
+        "VERIFICATION_RATE_LIMITED",
+      );
+    }
+  }
+
   const data: {
     name?: string;
     slug?: string;
@@ -148,8 +206,8 @@ export const updateMyCompanyService = async (
     data.phone = phone;
   }
 
-  if (email !== undefined) {
-    data.email = email.trim().toLowerCase();
+  if (normalizedEmail !== undefined) {
+    data.email = normalizedEmail;
   }
 
   if (industry !== undefined) {
@@ -189,16 +247,50 @@ export const updateMyCompanyService = async (
     data.longitude = longitude;
   }
 
-  await prisma.company.update({
-    where: { id: company.id },
-    data,
+  await prisma.$transaction(async (tx) => {
+    await tx.company.update({
+      where: { id: company.id },
+      data,
+    });
+
+    if (changedAdminEmail) {
+      await tx.user.update({
+        where: { id: userId },
+        data: {
+          email: changedAdminEmail,
+          isEmailVerified: false,
+        },
+      });
+    }
   });
 
+  let emailVerificationSent: boolean | undefined;
+
+  if (changedAdminEmail) {
+    emailVerificationSent = await emailDeps.sendVerificationEmail(
+      userId,
+      changedAdminEmail,
+    );
+  }
+
   const updated = await findMyCompany(userId);
+  const requiresEmailVerification = Boolean(changedAdminEmail);
+
+  const message = requiresEmailVerification
+    ? emailVerificationSent
+      ? "Company profile berhasil diperbarui. Email login admin ikut diubah; cek inbox email baru untuk verifikasi."
+      : "Company profile berhasil diperbarui, tetapi email verifikasi gagal dikirim. Gunakan tombol kirim ulang di banner verifikasi."
+    : "Company profile berhasil diperbarui";
 
   return {
-    message: "Company profile berhasil diperbarui",
+    message,
     company: serializeCompany(updated),
+    ...(requiresEmailVerification
+      ? {
+          requiresEmailVerification,
+          emailVerificationSent: Boolean(emailVerificationSent),
+        }
+      : {}),
   };
 };
 

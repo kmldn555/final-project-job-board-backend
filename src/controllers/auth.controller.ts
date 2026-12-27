@@ -33,6 +33,11 @@ export const loginController = async (req: Request, res: Response) => {
 };
 export const verifyEmailController = async (req: Request, res: Response) => {
   const result = await verifyEmailService(req.body.token);
+
+  // Semua refresh token sudah dicabut setelah verifikasi, hapus cookie sesi
+  // saat ini agar pengguna diminta login kembali.
+  clearRefreshTokenCookie(res);
+
   res.status(200).send(result);
 };
 export const resendVerificationController = async (

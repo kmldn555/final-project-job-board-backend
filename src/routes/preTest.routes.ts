@@ -1,6 +1,9 @@
 // [BE] src/routes/preTest.routes.ts
 import { Router } from "express";
-import { authMiddleware } from "../middlewares/auth.middleware.js";
+import {
+  authMiddleware,
+  requireVerifiedEmail,
+} from "../middlewares/auth.middleware.js";
 import { authorizeRole } from "../middlewares/role.middleware.js";
 import * as preTestController from "../controllers/preTest.controller.js";
 
@@ -24,10 +27,14 @@ preTestRoutes.put(
 preTestRoutes.get(
   "/jobs/:jobId/pre-test/questions",
   authMiddleware,
+  authorizeRole("USER"),
+  requireVerifiedEmail,
   preTestController.getApplicantPreTestHandler
 );
 preTestRoutes.post(
   "/jobs/:jobId/pre-test/submit",
   authMiddleware,
+  authorizeRole("USER"),
+  requireVerifiedEmail,
   preTestController.submitApplicantPreTestHandler
 );

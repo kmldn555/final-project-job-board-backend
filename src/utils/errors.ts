@@ -10,10 +10,12 @@ export const globalError = (
 ) => {
   let status = 500;
   let message = "Something went wrong";
+  let code: string | undefined;
 
   if (err instanceof ApiError) {
     status = err.status;
     message = err.message;
+    code = err.code;
   } else if (err instanceof ZodError) {
     status = 400;
     message = err.issues[0]?.message ?? "Data tidak valid";
@@ -25,7 +27,7 @@ export const globalError = (
     console.error("Unexpected error:", err);
   }
 
-  res.status(status).send({ message });
+  res.status(status).send({ message, ...(code ? { code } : {}) });
 };
 
 export const notFoundError = (_req: Request, res: Response) => {

@@ -1,6 +1,7 @@
 // [BE] src/services/applicant.service.ts
 import { ApiError } from "../utils/api-error.js";
 import { buildPaginationMeta } from "../utils/response.util.js";
+import { resolveCvUrl } from "../lib/cloudinary.js";
 import { ApplicantListQuery, UpdateApplicationStatusInput } from "../validators/applicant.validator.js";
 import { getJobDetailService } from "./job.service.js";
 import { findCompanyByAdminId } from "../repositories/job.repository.js";
@@ -24,11 +25,14 @@ const serializeApplicant = (
   app: Awaited<ReturnType<typeof applicantRepo.findApplicantsByJob>>[number]
 ) => {
   const profile = app.user?.userProfile;
+  const { cvPublicId, ...rest } = app;
+
   return {
-    ...app,
+    ...rest,
     id: app.id.toString(),
     userId: app.userId.toString(),
     jobPostingId: app.jobPostingId.toString(),
+    cvUrl: resolveCvUrl(cvPublicId, app.cvUrl),
     user: {
       ...app.user,
       id: app.user.id.toString(),
@@ -84,6 +88,21 @@ export const updateApplicationStatusService = async (
   payload: UpdateApplicationStatusInput
 ) => {
   const existing = await getApplicationDetailService(userId, applicationIdStr);
+
+  if (existing.status === "PENDING_TEST") {
+    throw new ApiError(
+      "Pelamar belum menyelesaikan pre-selection test untuk lamaran ini.",
+      409,
+    );
+  }
+
+  if (existing.status === "WITHDRAWN") {
+    throw new ApiError(
+      "Lamaran sudah ditarik oleh kandidat dan tidak dapat diproses.",
+      409,
+    );
+  }
+
   const updated = await applicantRepo.updateApplicationStatusRecord(
     BigInt(existing.id),
     payload.status,

@@ -1,6 +1,8 @@
 import { Request, Response } from "express";
+import { clearRefreshTokenCookie } from "../utils/cookie.js";
 import { ApiError } from "../utils/api-error.js";
 import {
+  deleteMyAccountService,
   getMyProfileService,
   removeProfilePhotoService,
   updateMyProfileService,
@@ -48,6 +50,19 @@ export const removeProfilePhotoController = async (
   res: Response,
 ) => {
   const result = await removeProfilePhotoService(getUserId(req));
+
+  res.status(200).json(result);
+};
+
+export const deleteMyAccountController = async (
+  req: Request,
+  res: Response,
+) => {
+  const result = await deleteMyAccountService(getUserId(req));
+
+  // Semua refresh token sudah dicabut saat soft delete, hapus cookie sesi
+  // saat ini agar browser tidak menyimpan sesi akun yang sudah dihapus.
+  clearRefreshTokenCookie(res);
 
   res.status(200).json(result);
 };

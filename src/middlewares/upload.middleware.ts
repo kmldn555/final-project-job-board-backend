@@ -2,6 +2,12 @@ import { NextFunction, Request, Response } from "express";
 import multer, { FileFilterCallback } from "multer";
 import path from "node:path";
 import { ApiError } from "../utils/api-error.js";
+import {
+  CV_MAX_SIZE,
+  getCvExtension,
+  isAllowedCvExtension,
+  isAllowedCvMime,
+} from "../utils/cv-file.js";
 
 const MAX_IMAGE_SIZE = 1024 * 1024; // 1 MB
 const ALLOWED_MIME_TYPES = ["image/jpeg", "image/jpg", "image/png"];
@@ -126,3 +132,67 @@ export const uploadAssessmentBadge = multer({
   limits: { fileSize: MAX_BADGE_SIZE },
   fileFilter: assessmentBadgeFileFilter,
 });
+
+const cvFileFilter = (
+  _req: Request,
+  file: Express.Multer.File,
+  callback: FileFilterCallback,
+) => {
+  const extension = getCvExtension(file.originalname);
+
+  if (!isAllowedCvExtension(extension)) {
+    callback(new ApiError("Format CV harus PDF, DOC, atau DOCX", 400));
+    return;
+  }
+
+  if (!isAllowedCvMime(extension, file.mimetype)) {
+    callback(new ApiError("MIME type CV tidak sesuai dengan format file", 400));
+    return;
+  }
+
+  callback(null, true);
+};
+
+const cvUploadHandler = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: CV_MAX_SIZE,
+    files: 1,
+  },
+  fileFilter: cvFileFilter,
+}).single("cv");
+
+export const cvUpload = (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  cvUploadHandler(req, res, (error: unknown) => {
+    if (error instanceof multer.MulterError) {
+      if (error.code === "LIMIT_FILE_SIZE") {
+        next(new ApiError("Ukuran CV maksimal 5 MB", 400));
+        return;
+      }
+
+      if (error.code === "LIMIT_UNEXPECTED_FILE") {
+        next(
+          new ApiError(
+            "Field upload CV tidak valid. Kirim tepat satu file pada field 'cv'",
+            400,
+          ),
+        );
+        return;
+      }
+
+      next(new ApiError(`Upload CV gagal: ${error.message}`, 400));
+      return;
+    }
+
+    if (error) {
+      next(error);
+      return;
+    }
+
+    next();
+  });
+};
