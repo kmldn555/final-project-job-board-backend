@@ -139,12 +139,15 @@ model JobPosting {
 }
 
 model PreSelectionTest {
-  id           BigInt            @id @default(autoincrement())
-  jobPostingId BigInt            @unique
-  passingScore Int               @default(70)
-  createdAt    DateTime          @default(now())
-  jobPosting   JobPosting        @relation(fields: [jobPostingId], references: [id])
-  questions    PreTestQuestion[]
+  id              BigInt            @id @default(autoincrement())
+  jobPostingId    BigInt            @unique
+  passingScore    Int               @default(70)
+  durationMinutes Int               @default(30)
+  isPublished     Boolean           @default(false)
+  createdAt       DateTime          @default(now())
+  deletedAt       DateTime?
+  jobPosting      JobPosting        @relation(fields: [jobPostingId], references: [id])
+  questions       PreTestQuestion[]
 
   @@map("preselection_tests")
 }
