@@ -15,6 +15,7 @@ const cleanDatabase = async () => {
   await prisma.companyReview.deleteMany();
   await prisma.interviewSchedule.deleteMany();
   await prisma.preTestAnswer.deleteMany();
+  await prisma.applicationStatusHistory.deleteMany();
   await prisma.jobApplication.deleteMany();
   await prisma.pretestOption.deleteMany();
   await prisma.preTestQuestion.deleteMany();
@@ -101,15 +102,25 @@ const seedApplications = async (
   jobs: { id: bigint }[],
 ) => {
   const applications = await Promise.all(
-    users.map((user, idx) =>
-      prisma.jobApplication.create({
-        data: buildApplicationSeedItem(
-          user.id,
-          jobs[idx % jobs.length].id,
-          idx,
-        ),
-      }),
-    ),
+    users.map((user, idx) => {
+      const data = buildApplicationSeedItem(
+        user.id,
+        jobs[idx % jobs.length].id,
+        idx,
+      );
+
+      return prisma.jobApplication.create({
+        data: {
+          ...data,
+          statusHistory: {
+            create: {
+              status: data.status,
+              note: "Lamaran dibuat (data seed).",
+            },
+          },
+        },
+      });
+    }),
   );
 
   // Sediakan 3 jadwal interview (H+6 jam, H+18 jam, H+72 jam) agar fitur

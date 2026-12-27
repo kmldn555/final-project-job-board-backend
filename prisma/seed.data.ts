@@ -605,6 +605,7 @@ export const buildApplicantSeedItem = (i: number) => ({
       birthDate: new Date(1990 + (i % 14), i % 12, (i % 28) + 1),
       gender: (i % 2 === 0 ? "MALE" : "FEMALE") as Gender,
       educationLevel: EDUCATIONS[i % EDUCATIONS.length],
+      address: `Jl. Melati No. ${i + 1}, ${CITIES[i % CITIES.length]}`,
       city: CITIES[i % CITIES.length],
     },
   },

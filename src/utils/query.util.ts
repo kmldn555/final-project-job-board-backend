@@ -28,7 +28,11 @@ export const buildApplicantWhereClause = (
 
   return {
     jobPostingId,
-    ...(query.status && { status: query.status }),
+    // Lamaran yang belum selesai pre-selection test atau sudah ditarik tidak
+    // masuk antrean review perusahaan kecuali difilter secara eksplisit.
+    status: query.status
+      ? query.status
+      : { notIn: ["PENDING_TEST", "WITHDRAWN"] },
     ...(query.maxExpectedSalary !== undefined && { expectedSalary: { lte: query.maxExpectedSalary } }),
     ...(hasUserFilter && {
       user: {

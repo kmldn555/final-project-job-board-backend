@@ -1,10 +1,14 @@
 // [BE] src/repositories/interview.repository.ts
 import { Prisma } from "../generated/prisma/client.js";
 import { prisma } from "../lib/prisma.js";
+import { ApiError } from "../utils/api-error.js";
 import {
   InterviewListQuery,
   UpdateInterviewInput,
 } from "../validators/interview.validator.js";
+
+// Status lamaran yang boleh dijadwalkan interview oleh perusahaan.
+const INTERVIEW_ELIGIBLE_STATUSES = ["PENDING", "PROCESSED", "INTERVIEW"];
 
 const INTERVIEW_INCLUDE = {
   application: {
@@ -78,6 +82,7 @@ export const findEligibleCompanyCandidates = (companyId: bigint) =>
   });
 
 export const createInterviewBatch = (
+  companyId: bigint,
   items: {
     applicationId: bigint;
     scheduledAt: Date;
@@ -86,6 +91,40 @@ export const createInterviewBatch = (
   }[],
 ) =>
   prisma.$transaction(async (tx) => {
+    // Pastikan seluruh lamaran milik perusahaan ini sebelum membuat jadwal.
+    const applicationIds = items.map((item) => item.applicationId);
+    const applications = await tx.jobApplication.findMany({
+      where: {
+        id: { in: applicationIds },
+        jobPosting: { companyId, deletedAt: null },
+      },
+      select: { id: true, status: true },
+    });
+
+    if (applications.length !== applicationIds.length) {
+      throw new ApiError(
+        "Lamaran kandidat tidak ditemukan atau bukan milik perusahaan ini",
+        404,
+      );
+    }
+
+    const applicationById = new Map(
+      applications.map((application) => [application.id, application]),
+    );
+
+    for (const item of items) {
+      const application = applicationById.get(item.applicationId);
+      if (
+        !application ||
+        !INTERVIEW_ELIGIBLE_STATUSES.includes(application.status)
+      ) {
+        throw new ApiError(
+          "Status lamaran kandidat tidak dapat dijadwalkan interview",
+          409,
+        );
+      }
+    }
+
     const created = [];
     for (const item of items) {
       const record = await tx.interviewSchedule.create({

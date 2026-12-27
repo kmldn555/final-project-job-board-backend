@@ -1,4 +1,3 @@
-// [BE] src/repositories/publicJob.repository.ts
 import { Prisma } from "../generated/prisma/client.js";
 import { prisma } from "../lib/prisma.js";
 import type {
@@ -26,7 +25,9 @@ export type PublicJobRow = Prisma.JobPostingGetPayload<{
 }>;
 
 /** Lowongan yang boleh tampil di halaman publik. */
-export const activeJobWhere = (now = new Date()): Prisma.JobPostingWhereInput => ({
+export const activeJobWhere = (
+  now = new Date(),
+): Prisma.JobPostingWhereInput => ({
   deletedAt: null,
   isPublished: true,
   deadline: { gte: now },
@@ -62,9 +63,7 @@ const buildCreatedAtFilter = (
   return { ...(from && { gte: from }), ...(to && { lte: to }) };
 };
 
-const buildKeywordFilter = (
-  keyword: string,
-): Prisma.JobPostingWhereInput => ({
+const buildKeywordFilter = (keyword: string): Prisma.JobPostingWhereInput => ({
   OR: [
     { jobTitle: { contains: keyword, mode: "insensitive" } },
     { description: { contains: keyword, mode: "insensitive" } },
@@ -142,10 +141,6 @@ export type PublicJobGeoMeta = Prisma.JobPostingGetPayload<{
   select: typeof publicJobGeoMetaSelect;
 }>;
 
-/**
- * Ambil metadata ringan untuk perhitungan jarak. Kolom deskripsi/relasi
- * perusahaan tidak ikut dimuat agar kandidat dalam bounding box tetap murah.
- */
 export const findPublicJobGeoMeta = (where: Prisma.JobPostingWhereInput) =>
   prisma.jobPosting.findMany({
     where,
@@ -168,29 +163,48 @@ export const findPublicJobById = (id: bigint) =>
     include: publicJobInclude,
   });
 
-export const findRelatedJobs = (
-  category: string,
-  excludedId: bigint,
+export const findRelatedJobs = async (
+  job: Pick<PublicJobRow, "id" | "category" | "companyId">,
   take: number,
-) =>
-  prisma.jobPosting.findMany({
+): Promise<PublicJobRow[]> => {
+  const orderBy: Prisma.JobPostingOrderByWithRelationInput[] = [
+    { createdAt: "desc" },
+    { id: "desc" },
+  ];
+
+  const sameCompany = await prisma.jobPosting.findMany({
     where: {
       ...activeJobWhere(),
-      category,
-      id: { not: excludedId },
+      companyId: job.companyId,
+      id: { not: job.id },
     },
     include: publicJobInclude,
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    orderBy,
     take,
   });
+
+  if (sameCompany.length >= take) {
+    return sameCompany;
+  }
+
+  const excludedIds = [job.id, ...sameCompany.map((row) => row.id)];
+  const sameCategory = await prisma.jobPosting.findMany({
+    where: {
+      ...activeJobWhere(),
+      category: job.category,
+      id: { notIn: excludedIds },
+    },
+    include: publicJobInclude,
+    orderBy,
+    take: take - sameCompany.length,
+  });
+
+  return [...sameCompany, ...sameCategory];
+};
 
 export const countActiveJobs = () =>
   prisma.jobPosting.count({ where: activeJobWhere() });
 
-/**
- * Jumlah perusahaan yang benar-benar punya lowongan aktif, sejalan dengan
- * totalJobs/totalCities yang juga dihitung dari lowongan aktif.
- */
 export const countActiveCompanies = (now = new Date()) =>
   prisma.company.count({
     where: {

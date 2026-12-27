@@ -31,19 +31,12 @@ export const haversineKm = (from: Coordinates, to: Coordinates): number => {
   return 2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(a)));
 };
 
-/**
- * Kotak pembatas kasar untuk memangkas kandidat di database sebelum jarak
- * sebenarnya dihitung. Hasil bounding box selalu superset dari hasil radius.
- */
 export const buildBoundingBox = (
   center: Coordinates,
   radiusKm: number,
 ): BoundingBox => {
   const latitudeDelta = radiusKm / KM_PER_DEGREE_LAT;
-  const longitudeScale = Math.max(
-    0.01,
-    Math.cos(toRadians(center.latitude)),
-  );
+  const longitudeScale = Math.max(0.01, Math.cos(toRadians(center.latitude)));
   const longitudeDelta = radiusKm / (KM_PER_DEGREE_LAT * longitudeScale);
 
   return {

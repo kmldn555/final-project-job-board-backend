@@ -1,4 +1,3 @@
-// [BE] src/services/publicJob.service.ts
 import { ApiError } from "../utils/api-error.js";
 import { buildPaginationMeta } from "../utils/response.util.js";
 import {
@@ -63,6 +62,7 @@ export const serializePublicJob = (
   createdAt: job.createdAt,
   employmentType: job.employmentType,
   workMode: job.workMode,
+  hasPreSelectionTest: job.hasPreSelectionTest,
   isFeatured: job.isFeatured,
   isOpen: isJobOpen(job, now),
   company: serializeCompany(job.company),
@@ -77,12 +77,6 @@ const originOf = (query: PublicJobQuery): Coordinates => ({
   longitude: query.longitude as number,
 });
 
-/**
- * Remote tidak diperlakukan khusus: semua lowongan berkoordinat dihitung
- * jaraknya dan ikut tersaring radius. Lowongan tanpa koordinat (remote maupun
- * on-site) tidak bisa diverifikasi radiusnya sehingga tersaring saat radius
- * aktif; tanpa radius lowongan tersebut tetap tampil dengan distanceKm null.
- */
 const distanceFor = (
   origin: Coordinates,
   latitude: number | null,
@@ -108,8 +102,6 @@ const orderByFor = (
 
 const compareIds = (a: bigint, b: bigint) => (a < b ? -1 : a > b ? 1 : 0);
 
-// "Terbaru"/"terlama" murni mengikuti waktu publikasi. id menjadi
-// tie-breaker agar urutan antar halaman stabil saat createdAt sama.
 const compareByCreatedAt =
   (sort: PublicJobQuery["sort"]) =>
   (a: JobMetaWithDistance, b: JobMetaWithDistance) => {
@@ -122,7 +114,6 @@ const compareByCreatedAt =
     return sort === "oldest" ? idDifference : -idDifference;
   };
 
-// Sort jarak murni berdasarkan jarak, lalu lowongan terbaru dan id.
 const compareDistance = (a: JobMetaWithDistance, b: JobMetaWithDistance) => {
   const aDistance = a.distanceKm ?? Number.POSITIVE_INFINITY;
   const bDistance = b.distanceKm ?? Number.POSITIVE_INFINITY;
@@ -167,8 +158,6 @@ const searchWithGeo = async (query: PublicJobQuery) => {
   const baseWhere = jobRepo.buildPublicJobWhere(query);
   const radiusKm = query.radiusKm ?? 0;
 
-  // Tanpa radius dan tanpa sort jarak, filter database sudah final: paginasi
-  // di database lalu hitung jarak hanya untuk baris halaman.
   if (radiusKm <= 0 && query.sort !== "distance") {
     return searchWithoutGeo(query, baseWhere, origin);
   }
@@ -233,11 +222,7 @@ export const getPublicJobDetailService = async (jobId: string) => {
 
   if (!job) throw new ApiError("Lowongan tidak ditemukan", 404);
 
-  const relatedJobs = await jobRepo.findRelatedJobs(
-    job.category,
-    job.id,
-    RELATED_JOB_LIMIT,
-  );
+  const relatedJobs = await jobRepo.findRelatedJobs(job, RELATED_JOB_LIMIT);
 
   return {
     ...serializePublicJob(job),

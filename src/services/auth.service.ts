@@ -17,6 +17,10 @@ import { googleClient, googleClientId } from "../utils/google.js";
 import { createCompanySlug } from "../utils/slug.js";
 import { createAuthSession } from "../utils/auth-session.js";
 
+const EMAIL_VERIFICATION_TTL_MS = 60 * 60 * 1000; // maksimal 1 jam
+const EMAIL_VERIFICATION_RESEND_COOLDOWN_MS = 60 * 1000;
+const EMAIL_VERIFICATION_MAX_PER_HOUR = 5;
+
 export const registerService = async (body: RegisterInput) => {
   const email = body.email.trim().toLowerCase();
 
@@ -126,6 +130,7 @@ export const loginService = async (body: LoginInput) => {
       role: true,
       status: true,
       isEmailVerified: true,
+      deletedAt: true,
     },
   });
 
@@ -138,9 +143,6 @@ export const loginService = async (body: LoginInput) => {
 
   if (!isPasswordValid) {
     throw new ApiError("Email atau password salah", 401);
-  }
-  if (!user.isEmailVerified) {
-    throw new ApiError("Email belum diverifikasi", 403);
   }
   if (user.status !== "ACTIVE") {
     throw new ApiError("Akun tidak aktif", 403);
@@ -169,7 +171,7 @@ export const sendVerificationEmail = async (
   const verificationToken = generateToken();
   const tokenHash = hashToken(verificationToken);
 
-  const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+  const expiresAt = new Date(Date.now() + EMAIL_VERIFICATION_TTL_MS);
 
   await prisma.$transaction([
     prisma.userToken.updateMany({
@@ -198,7 +200,7 @@ export const sendVerificationEmail = async (
     throw new Error("FRONTEND_URL belum dikonfigurasi");
   }
 
-  const verificationUrl = `${frontendUrl}/verify-email?token=${verificationToken}`;
+  const verificationUrl = `${frontendUrl.replace(/\/$/, "")}/verify-email?token=${verificationToken}&email=${encodeURIComponent(email)}`;
 
   try {
     await sendEmail({
@@ -235,8 +237,9 @@ export const isVerificationRateLimited = async (
     where: {
       userId,
       type: "EMAIL_VERIFICATION",
+      usedAt: null,
       createdAt: {
-        gte: new Date(now - 60_000),
+        gte: new Date(now - EMAIL_VERIFICATION_RESEND_COOLDOWN_MS),
       },
     },
     select: { id: true },
@@ -256,48 +259,124 @@ export const isVerificationRateLimited = async (
     },
   });
 
-  return recentTokenCount >= 5;
+  return recentTokenCount >= EMAIL_VERIFICATION_MAX_PER_HOUR;
 };
 
 export const verifyEmailService = async (token: string) => {
-  const tokenHash = hashToken(token);
+  const normalizedToken = token.trim();
+  const tokenHash = hashToken(normalizedToken);
 
   const userToken = await prisma.userToken.findUnique({
     where: { tokenHash },
-    include: { user: true },
+    include: {
+      user: {
+        select: {
+          id: true,
+          isEmailVerified: true,
+          status: true,
+          deletedAt: true,
+        },
+      },
+    },
   });
+
   if (!userToken || userToken.type !== "EMAIL_VERIFICATION") {
-    throw new ApiError("invalid verification token", 400);
+    throw new ApiError(
+      "Link verifikasi tidak valid. Minta email verifikasi baru.",
+      400,
+      "VERIFICATION_TOKEN_INVALID",
+    );
   }
-  if (userToken.usedAt) {
-    throw new ApiError("Verification token has already been used", 400);
-  }
-  if (userToken.expiresAt < new Date()) {
-    throw new ApiError("Verification token has expired", 400);
-  }
+
+  // Akun hanya dapat diverifikasi satu kali.
   if (userToken.user.isEmailVerified) {
-    throw new ApiError("Email is already verified", 400);
+    throw new ApiError(
+      "Email sudah diverifikasi. Silakan login kembali.",
+      400,
+      "EMAIL_ALREADY_VERIFIED",
+    );
   }
-  await prisma.$transaction([
-    prisma.user.update({
-      where: {
-        id: userToken.userId,
-      },
-      data: {
-        isEmailVerified: true,
-      },
-    }),
-    prisma.userToken.update({
+
+  if (userToken.usedAt) {
+    throw new ApiError(
+      "Link verifikasi sudah tidak berlaku. Minta email verifikasi baru.",
+      400,
+      "VERIFICATION_TOKEN_INVALID",
+    );
+  }
+
+  const now = new Date();
+
+  if (userToken.expiresAt <= now) {
+    throw new ApiError(
+      "Link verifikasi sudah kedaluwarsa (berlaku maksimal 1 jam). Minta email verifikasi baru, lalu login kembali setelah verifikasi.",
+      400,
+      "VERIFICATION_TOKEN_EXPIRED",
+    );
+  }
+
+  if (userToken.user.deletedAt || userToken.user.status !== "ACTIVE") {
+    throw new ApiError("Akun tidak aktif", 403, "ACCOUNT_INACTIVE");
+  }
+
+  await prisma.$transaction(async (tx) => {
+    // Klaim token secara atomik agar hanya bisa digunakan satu kali.
+    const claimedToken = await tx.userToken.updateMany({
       where: {
         id: userToken.id,
+        type: "EMAIL_VERIFICATION",
+        usedAt: null,
+        expiresAt: { gt: now },
       },
-      data: {
-        usedAt: new Date(),
+      data: { usedAt: now },
+    });
+
+    if (claimedToken.count !== 1) {
+      throw new ApiError(
+        "Link verifikasi sudah tidak berlaku. Minta email verifikasi baru.",
+        400,
+        "VERIFICATION_TOKEN_INVALID",
+      );
+    }
+
+    const verifiedUser = await tx.user.updateMany({
+      where: { id: userToken.userId, isEmailVerified: false },
+      data: { isEmailVerified: true },
+    });
+
+    if (verifiedUser.count !== 1) {
+      throw new ApiError(
+        "Email sudah diverifikasi. Silakan login kembali.",
+        400,
+        "EMAIL_ALREADY_VERIFIED",
+      );
+    }
+
+    // Token verifikasi lain yang belum dipakai ikut dianggap tidak berlaku.
+    await tx.userToken.updateMany({
+      where: {
+        userId: userToken.userId,
+        type: "EMAIL_VERIFICATION",
+        usedAt: null,
+        id: { not: userToken.id },
       },
-    }),
-  ]);
+      data: { usedAt: now },
+    });
+
+    // Setelah verifikasi berhasil, pengguna wajib login kembali.
+    // Cabut refresh token lama agar sesi sebelumnya tidak diperpanjang otomatis.
+    await tx.userToken.updateMany({
+      where: {
+        userId: userToken.userId,
+        type: "REFRESH_TOKEN",
+        usedAt: null,
+      },
+      data: { usedAt: now },
+    });
+  });
+
   return {
-    message: "Email verification successful",
+    message: "Email berhasil diverifikasi. Silakan login kembali.",
   };
 };
 
@@ -306,7 +385,7 @@ export const resendVerificationService = async (email: string) => {
 
   const genericResponse = {
     message:
-      "If the account requires verification, a verification email will be sent.",
+      "Jika akun belum terverifikasi, email verifikasi baru telah dikirim. Periksa inbox atau folder spam kamu.",
   };
 
   const user = await prisma.user.findUnique({
@@ -318,18 +397,37 @@ export const resendVerificationService = async (email: string) => {
       email: true,
       isEmailVerified: true,
       status: true,
+      deletedAt: true,
     },
   });
 
-  if (!user || user.isEmailVerified || user.status !== "ACTIVE") {
+  // Hanya akun aktif yang belum terverifikasi yang boleh meminta kirim ulang.
+  if (
+    !user ||
+    user.deletedAt ||
+    user.isEmailVerified ||
+    user.status !== "ACTIVE"
+  ) {
     return genericResponse;
   }
 
   if (await isVerificationRateLimited(user.id)) {
-    return genericResponse;
+    throw new ApiError(
+      "Terlalu banyak permintaan verifikasi email. Tunggu sekitar 1 menit lalu coba lagi.",
+      429,
+      "VERIFICATION_RATE_LIMITED",
+    );
   }
 
-  await sendVerificationEmail(user.id, user.email);
+  const sent = await sendVerificationEmail(user.id, user.email);
+
+  if (!sent) {
+    throw new ApiError(
+      "Gagal mengirim email verifikasi. Silakan coba lagi nanti.",
+      502,
+      "VERIFICATION_EMAIL_FAILED",
+    );
+  }
 
   return genericResponse;
 };
@@ -362,10 +460,6 @@ export const googleLoginService = async (body: GoogleLoginInput) => {
   if (user) {
     if (user.deletedAt || user.status !== "ACTIVE") {
       throw new ApiError("Akun tidak aktif", 403);
-    }
-
-    if (!user.isEmailVerified) {
-      throw new ApiError("Email belum terverifikasi", 403);
     }
   } else {
     // Jangan otomatis menghubungkan akun manual berdasarkan email
@@ -424,12 +518,14 @@ export const forgotPasswordService = async (body: ForgotPasswordInput) => {
       id: true,
       email: true,
       status: true,
+      password: true,
       deletedAt: true,
     },
   });
 
-  // Jangan mengungkap apakah email terdaftar
-  if (!user || user.deletedAt || user.status !== "ACTIVE") {
+  // Jangan mengungkap apakah email terdaftar. Akun yang dibuat lewat Google
+  // (password NULL) tidak memakai alur reset password email + password.
+  if (!user || user.deletedAt || user.status !== "ACTIVE" || !user.password) {
     return genericResponse;
   }
 
@@ -587,18 +683,26 @@ export const resetPasswordService = async (body: ResetPasswordInput) => {
     throw new ApiError("Akun tidak aktif", 403);
   }
 
-  if (userToken.user.password) {
-    const isSamePassword = await argon2.verify(
-      userToken.user.password,
-      body.newPassword,
-    );
+  // Reset password hanya untuk akun pendaftaran email + password.
+  // Akun Google-only (password NULL) wajib login lewat Google atau mengatur
+  // password dari halaman profil setelah login.
+  const currentPassword = userToken.user.password;
 
-    if (isSamePassword) {
-      throw new ApiError(
-        "Password baru tidak boleh sama dengan password lama",
-        400,
-      );
-    }
+  if (!currentPassword) {
+    throw new ApiError(
+      "Akun ini terdaftar melalui Google. Silakan login dengan Google atau atur password dari halaman profil setelah login.",
+      400,
+      "GOOGLE_ACCOUNT_RESET_NOT_ALLOWED",
+    );
+  }
+
+  const isSamePassword = await argon2.verify(currentPassword, body.newPassword);
+
+  if (isSamePassword) {
+    throw new ApiError(
+      "Password baru tidak boleh sama dengan password lama",
+      400,
+    );
   }
 
   // 5. Hash password baru
@@ -809,6 +913,12 @@ export const refreshTokenService = async (refreshToken: string) => {
 
   // 7. Rotasi token dalam satu transaksi
   await prisma.$transaction(async (tx) => {
+    // Kunci baris user agar rotasi refresh token tidak balapan dengan proses
+    // yang mencabut semua refresh token (verifikasi email, ubah/reset password).
+    // Tanpa ini, refresh yang berjalan bersamaan dapat membuat token baru
+    // tepat setelah pencabutan sehingga sesi lama tetap hidup.
+    await tx.$queryRaw`SELECT id FROM "users" WHERE id = ${user.id} FOR UPDATE`;
+
     const updatedToken = await tx.userToken.updateMany({
       where: {
         id: storedToken.id,

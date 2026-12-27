@@ -70,14 +70,25 @@ export const createBatchInterviewsService = async (
   userId: string,
   payload: CreateBatchInterviewsInput
 ) => {
-  await resolveCompanyId(userId);
+  const companyId = await resolveCompanyId(userId);
   const mapped = payload.items.map((item) => ({
     applicationId: toBigIntId(item.applicationId, "Application ID"),
     scheduledAt: item.scheduledAt,
     locationOrLink: item.locationOrLink,
     notes: item.notes,
   }));
-  const created = await interviewRepo.createInterviewBatch(mapped);
+
+  const uniqueApplicationIds = new Set(
+    mapped.map((item) => item.applicationId.toString()),
+  );
+  if (uniqueApplicationIds.size !== mapped.length) {
+    throw new ApiError(
+      "Setiap kandidat hanya boleh dijadwalkan satu kali dalam satu batch",
+      400,
+    );
+  }
+
+  const created = await interviewRepo.createInterviewBatch(companyId, mapped);
   await Promise.all(
     created.map((rec) =>
       sendInterviewInvitationEmail(

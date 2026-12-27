@@ -172,25 +172,40 @@ model PretestOption {
 }
 
 model JobApplication {
-  id              BigInt              @id @default(autoincrement())
+  id              BigInt                     @id @default(autoincrement())
   userId          BigInt
   jobPostingId    BigInt
   cvUrl           String
+  cvPublicId      String?
+  cvFileName      String?
   expectedSalary  Int
-  status          ApplicationStatus   @default(PENDING)
+  status          ApplicationStatus          @default(PENDING)
   rejectionReason String?
   testScore       Int?
-  isPriority      Boolean             @default(false)
-  createdAt       DateTime            @default(now())
-  updatedAt       DateTime            @updatedAt
+  isPriority      Boolean                    @default(false)
+  createdAt       DateTime                   @default(now())
+  updatedAt       DateTime                   @updatedAt
   companyReviews  CompanyReview[]
   interviews      InterviewSchedule[]
-  jobPosting      JobPosting          @relation(fields: [jobPostingId], references: [id])
-  user            User                @relation(fields: [userId], references: [id])
+  jobPosting      JobPosting                 @relation(fields: [jobPostingId], references: [id])
+  user            User                       @relation(fields: [userId], references: [id])
   testAnswers     PreTestAnswer[]
+  statusHistory   ApplicationStatusHistory[]
 
   @@unique([userId, jobPostingId])
   @@map("job_applications")
+}
+
+model ApplicationStatusHistory {
+  id            BigInt            @id @default(autoincrement())
+  applicationId BigInt
+  status        ApplicationStatus
+  note          String?
+  createdAt     DateTime          @default(now())
+  application   JobApplication    @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId, createdAt])
+  @@map("application_status_histories")
 }
 
 model PreTestAnswer {
@@ -426,11 +441,13 @@ enum TokenType {
 }
 
 enum ApplicationStatus {
+  PENDING_TEST
   PENDING
   PROCESSED
   INTERVIEW
   ACCEPTED
   REJECTED
+  WITHDRAWN
 }
 
 enum MethodPayment {

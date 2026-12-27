@@ -32,7 +32,10 @@ export const saveAdminPreTestHandler = async (req: Request, res: Response, next:
 
 export const getApplicantPreTestHandler = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const result = await preTestService.getApplicantPreTestService(String(req.params.jobId));
+    const result = await preTestService.getApplicantPreTestService(
+      req.user!.userId,
+      String(req.params.jobId),
+    );
     return sendSuccess(res, "Test questions loaded successfully", result);
   } catch (err) {
     return next(err);
