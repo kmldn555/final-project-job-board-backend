@@ -5,7 +5,7 @@ import {
   getCompanyReviewsController,
   updateCompanyReviewController,
 } from "./company.review.controller.js";
-import { validate } from "../middleware/validation.middleware.js";
+import { validate } from "../middlewares/validation.fe.middleware.js";
 import {
   authMiddleware,
   requireVerifiedEmail,

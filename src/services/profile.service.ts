@@ -13,11 +13,12 @@ import {
   isProfileComplete,
   PROFILE_FIELD_LABELS,
 } from "../utils/profile-completeness.js";
-import type { UpdateProfileInput } from "../validations/profile.validation.js";
+
 import {
   isVerificationRateLimited,
   sendVerificationEmail,
 } from "./auth.service.js";
+import { UpdateProfileInput } from "../validators/profile.validation.js";
 
 const MAX_PHOTO_SIZE = 1024 * 1024; // 1 MB
 

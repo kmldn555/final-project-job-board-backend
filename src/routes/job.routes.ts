@@ -9,7 +9,7 @@ import {
   upsertJobSchema,
 } from "../validators/job.validator.js";
 import * as jobController from "../controllers/job.controller.js";
-import { validate } from "../middleware/validation.middleware.js";
+import { validate } from "../middlewares/validation.fe.middleware.js";
 import { uploadBanner } from "../middlewares/upload.middleware.js";
 
 export const jobRoutes = Router();

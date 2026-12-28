@@ -21,7 +21,7 @@ import {
 } from "./skill.assessment.validator.js";
 import { authMiddleware } from "../../middlewares/auth.middleware.js";
 import { authorizeRole } from "../../middlewares/role.middleware.js";
-import { validate } from "../../middleware/validation.middleware.js";
+import { validate } from "../../middlewares/validation.fe.middleware.js";
 
 export const userSkillAssessmentRoutes = express.Router();
 
