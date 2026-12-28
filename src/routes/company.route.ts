@@ -9,8 +9,9 @@ import {
   updateMyCompanyController,
   uploadCompanyLogoController,
 } from "../controllers/company.controller.js";
-import { updateCompanyProfileSchema } from "../validations/company.validation.js";
+
 import { RoleUser } from "../generated/prisma/enums.js";
+import { updateCompanyProfileSchema } from "../validators/company.validation.js";
 
 const companyRoutes = express.Router();
 

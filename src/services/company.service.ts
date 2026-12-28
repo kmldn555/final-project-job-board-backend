@@ -8,11 +8,12 @@ import { sanitizeRichText } from "../utils/sanitize-rich-text.js";
 import { extractCloudinaryPublicId } from "../utils/cloudinary-url.js";
 import { detectImageType } from "../utils/image.js";
 import { ApiError } from "../utils/api-error.js";
-import type { UpdateCompanyProfileInput } from "../validations/company.validation.js";
+
 import {
   isVerificationRateLimited,
   sendVerificationEmail,
 } from "./auth.service.js";
+import { UpdateCompanyProfileInput } from "../validators/company.validation.js";
 
 const MAX_IMAGE_SIZE = 1024 * 1024; // 1 MB
 

@@ -1,7 +1,7 @@
 import express from "express";
 import { authMiddleware } from "../../middlewares/auth.middleware.js";
 import { authorizeRole } from "../../middlewares/role.middleware.js";
-import { validate } from "../../middleware/validation.middleware.js";
+import { validate } from "../../middlewares/validation.fe.middleware.js";
 import { getAssessmentsQuerySchema } from "./skill.assessment.validator.js";
 import {
   createAssessmentController,

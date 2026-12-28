@@ -8,7 +8,7 @@ import type {
   LoginInput,
   RegisterInput,
   ResetPasswordInput,
-} from "../validations/auth.validation.js";
+} from "../validators/auth.validation.js";
 import { ApiError } from "../utils/api-error.js";
 import { generateToken, hashToken } from "../utils/token.js";
 import { sendEmail } from "../lib/mailer.js";

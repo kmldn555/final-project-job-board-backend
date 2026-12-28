@@ -10,7 +10,7 @@ import { certificateUploadParamsSchema, certificateVerificationParamsSchema } fr
 
 import { authMiddleware } from "../../middlewares/auth.middleware.js";
 import { authorizeRole } from "../../middlewares/role.middleware.js";
-import { validate } from "../../middleware/validation.middleware.js";
+import { validate } from "../../middlewares/validation.fe.middleware.js";
 import { uploadCertificatePDF } from "./middlewares/certificates.upload.middleware.js";
 
 export const userCertificatesRoutes = express.Router();

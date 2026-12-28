@@ -22,7 +22,7 @@ import {
   forgotPasswordSchema,
   resetPasswordSchema,
   changePasswordSchema,
-} from "../validations/auth.validation.js";
+} from "../validators/auth.validation.js";
 
 const authRoutes = express.Router();
 
