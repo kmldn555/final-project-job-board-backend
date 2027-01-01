@@ -1,4 +1,3 @@
-// [BE] src/controllers/applicant.controller.ts
 import { Request, Response, NextFunction } from "express";
 import { sendPaginated, sendSuccess } from "../utils/response.util.js";
 import {

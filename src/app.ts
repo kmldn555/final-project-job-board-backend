@@ -1,4 +1,3 @@
-// [BE] src/app.ts
 import "dotenv/config";
 import express from "express";
 import cors from "cors";
@@ -18,7 +17,10 @@ import { publicCompanyRoutes } from "./routes/publicCompany.routes.js";
 import { meRoutes } from "./routes/me.routes.js";
 
 import { interviewRoutes } from "./routes/interview.routes.js";
-import { analyticsRoutes } from "./routes/analytics.routes.js";
+import {
+  analyticsRoutes,
+  developerAnalyticsRoutes,
+} from "./routes/analytics.routes.js";
 import { skillAssessmentRoutes } from "./skill_assessments/developer/skill.assessment.route.js";
 import {
   publicCertificatesRoutes,
@@ -54,6 +56,7 @@ export const createApp = () => {
   app.use("/admin/jobs", jobRoutes);
   app.use("/admin/interviews", interviewRoutes);
   app.use("/admin/analytics", analyticsRoutes);
+  app.use("/developer/analytics", developerAnalyticsRoutes);
   app.use("/api/user", userCertificatesRoutes);
   app.use("/api", publicCertificatesRoutes);
   app.use("/api/user", userSkillAssessmentRoutes);

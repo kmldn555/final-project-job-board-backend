@@ -1,4 +1,3 @@
-// [BE] src/validators/interview.validator.ts
 import { z } from "zod";
 
 const emptyToUndefined = (val: unknown) =>

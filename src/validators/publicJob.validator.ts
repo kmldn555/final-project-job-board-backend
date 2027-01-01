@@ -1,4 +1,3 @@
-// [BE] src/validators/publicJob.validator.ts
 import { z } from "zod";
 import {
   EMPLOYMENT_TYPES,

@@ -1,4 +1,3 @@
-// [BE] src/controllers/preTest.controller.ts
 import { Request, Response, NextFunction } from "express";
 import { sendSuccess } from "../utils/response.util.js";
 import { savePreTestSchema, submitPreTestSchema } from "../validators/preTest.validator.js";

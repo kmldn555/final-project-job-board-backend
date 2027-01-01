@@ -1,4 +1,3 @@
-// [BE] src/services/preTest.service.ts
 import { ApiError } from "../utils/api-error.js";
 import { SavePreTestInput, SubmitPreTestInput } from "../validators/preTest.validator.js";
 import { getJobDetailService } from "./job.service.js";

@@ -1,4 +1,3 @@
-// [BE] src/utils/interview-mail.util.ts
 import { sendEmail } from "../lib/mailer.js";
 
 const formatScheduleTime = (date: Date): string =>

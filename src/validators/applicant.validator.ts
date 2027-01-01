@@ -1,4 +1,3 @@
-// [BE] src/validators/applicant.validator.ts
 import { z } from "zod";
 
 const emptyToUndefined = (val: unknown) =>

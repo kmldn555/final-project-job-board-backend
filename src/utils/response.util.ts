@@ -1,4 +1,3 @@
-// [BE] src/utils/response.util.ts
 import { Response } from "express";
 
 export type PaginationMeta = {

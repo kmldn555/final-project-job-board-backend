@@ -1,4 +1,3 @@
-// [BE] prisma/seed.data.ts
 import { Gender, ApplicationStatus } from "../src/generated/prisma/client.js";
 
 const CITIES = ["Jakarta", "Bandung", "Surabaya", "Yogyakarta", "Medan"];

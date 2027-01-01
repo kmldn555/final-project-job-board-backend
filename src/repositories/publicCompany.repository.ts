@@ -1,4 +1,3 @@
-// [BE] src/repositories/publicCompany.repository.ts
 import { Prisma } from "../generated/prisma/client.js";
 import { prisma } from "../lib/prisma.js";
 import type { PublicCompanyQuery } from "../validators/publicJob.validator.js";

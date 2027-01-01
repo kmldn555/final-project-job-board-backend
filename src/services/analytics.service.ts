@@ -1,10 +1,9 @@
-// [BE] src/services/analytics.service.ts
 import { ApiError } from "../utils/api-error.js";
 import { findCompanyByAdminId } from "../repositories/job.repository.js";
 import * as analyticsRepo from "../repositories/analytics.repository.js";
 
-type JobRow = Awaited<ReturnType<typeof analyticsRepo.findCompanyJobsForAnalytics>>[number];
-type AppRow = Awaited<ReturnType<typeof analyticsRepo.findCompanyApplicationsForAnalytics>>[number];
+type JobRow = Awaited<ReturnType<typeof analyticsRepo.findJobsForAnalytics>>[number];
+type AppRow = Awaited<ReturnType<typeof analyticsRepo.findApplicationsForAnalytics>>[number];
 
 const STAGE_ORDER = ["PENDING", "PROCESSED", "INTERVIEW", "ACCEPTED", "REJECTED"] as const;
 const STAGE_LABELS: Record<string, string> = {
@@ -117,14 +116,12 @@ const buildOtherMetrics = (jobs: JobRow[], apps: AppRow[], totalInterviews: numb
   };
 };
 
-export const getWebsiteAnalyticsService = async (userId: string) => {
-  const company = await findCompanyByAdminId(BigInt(userId));
-  if (!company) throw new ApiError("Company profile not found for this admin", 404);
-
+// Shared report builder: pass companyId for Admin, omit for Developer (platform-wide)
+const buildAnalyticsReport = async (companyId?: bigint) => {
   const [jobs, apps, totalInterviews] = await Promise.all([
-    analyticsRepo.findCompanyJobsForAnalytics(company.id),
-    analyticsRepo.findCompanyApplicationsForAnalytics(company.id),
-    analyticsRepo.countCompanyInterviewsForAnalytics(company.id),
+    analyticsRepo.findJobsForAnalytics(companyId),
+    analyticsRepo.findApplicationsForAnalytics(companyId),
+    analyticsRepo.countInterviewsForAnalytics(companyId),
   ]);
 
   return {
@@ -137,3 +134,11 @@ export const getWebsiteAnalyticsService = async (userId: string) => {
     otherMetrics: buildOtherMetrics(jobs, apps, totalInterviews),
   };
 };
+
+export const getWebsiteAnalyticsService = async (userId: string) => {
+  const company = await findCompanyByAdminId(BigInt(userId));
+  if (!company) throw new ApiError("Company profile not found for this admin", 404);
+  return buildAnalyticsReport(company.id);
+};
+
+export const getDeveloperAnalyticsService = async () => buildAnalyticsReport(undefined);

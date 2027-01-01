@@ -1,4 +1,3 @@
-// [BE] src/routes/me.routes.ts
 import { Router } from "express";
 import {
   authMiddleware,

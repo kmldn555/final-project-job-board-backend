@@ -1,4 +1,3 @@
-// [BE] src/validators/preTest.validator.ts
 import { z } from "zod";
 
 const optionSchema = z.object({

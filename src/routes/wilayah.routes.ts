@@ -1,4 +1,3 @@
-// [BE] src/routes/wilayah.routes.ts
 import { Router, Request, Response, NextFunction } from "express";
 
 export const wilayahRoutes = Router();

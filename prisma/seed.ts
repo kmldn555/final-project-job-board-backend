@@ -1,4 +1,3 @@
-// [BE] prisma/seed.ts
 import argon2 from "argon2";
 import { prisma } from "../src/lib/prisma.ts";
 import {

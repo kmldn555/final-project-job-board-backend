@@ -1,4 +1,3 @@
-// [BE] src/services/applicant.service.ts
 import { ApiError } from "../utils/api-error.js";
 import { buildPaginationMeta } from "../utils/response.util.js";
 import { resolveCvUrl } from "../lib/cloudinary.js";
