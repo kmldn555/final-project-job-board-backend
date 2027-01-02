@@ -1,4 +1,3 @@
-// [BE] src/routes/interview.routes.ts
 import { Router } from "express";
 import { authMiddleware } from "../middlewares/auth.middleware.js";
 import { authorizeRole } from "../middlewares/role.middleware.js";

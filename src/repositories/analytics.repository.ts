@@ -1,9 +1,11 @@
-// [BE] src/repositories/analytics.repository.ts
 import { prisma } from "../lib/prisma.js";
 
-export const findCompanyJobsForAnalytics = (companyId: bigint) =>
+export const findJobsForAnalytics = (companyId?: bigint) =>
   prisma.jobPosting.findMany({
-    where: { companyId, deletedAt: null },
+    where: {
+      deletedAt: null,
+      ...(companyId !== undefined && { companyId }),
+    },
     select: {
       id: true,
       jobTitle: true,
@@ -15,9 +17,14 @@ export const findCompanyJobsForAnalytics = (companyId: bigint) =>
     },
   });
 
-export const findCompanyApplicationsForAnalytics = (companyId: bigint) =>
+export const findApplicationsForAnalytics = (companyId?: bigint) =>
   prisma.jobApplication.findMany({
-    where: { jobPosting: { companyId, deletedAt: null } },
+    where: {
+      jobPosting: {
+        deletedAt: null,
+        ...(companyId !== undefined && { companyId }),
+      },
+    },
     select: {
       id: true,
       status: true,
@@ -36,10 +43,15 @@ export const findCompanyApplicationsForAnalytics = (companyId: bigint) =>
     },
   });
 
-export const countCompanyInterviewsForAnalytics = (companyId: bigint) =>
+export const countInterviewsForAnalytics = (companyId?: bigint) =>
   prisma.interviewSchedule.count({
     where: {
       deletedAt: null,
-      application: { jobPosting: { companyId, deletedAt: null } },
+      application: {
+        jobPosting: {
+          deletedAt: null,
+          ...(companyId !== undefined && { companyId }),
+        },
+      },
     },
   });

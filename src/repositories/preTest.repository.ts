@@ -1,4 +1,3 @@
-// [BE] src/repositories/preTest.repository.ts
 import { prisma } from "../lib/prisma.js";
 import { SavePreTestInput } from "../validators/preTest.validator.js";
 

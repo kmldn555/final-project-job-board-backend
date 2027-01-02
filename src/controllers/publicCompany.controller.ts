@@ -1,4 +1,3 @@
-// [BE] src/controllers/publicCompany.controller.ts
 import type { NextFunction, Request, Response } from "express";
 import { sendPaginated, sendSuccess } from "../utils/response.util.js";
 import { publicCompanyQuerySchema } from "../validators/publicJob.validator.js";

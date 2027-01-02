@@ -1,4 +1,3 @@
-// [BE] src/cron/interviewReminder.cron.ts
 import cron from "node-cron";
 import { runHMinusOneRemindersService } from "../services/interview.service.js";
 

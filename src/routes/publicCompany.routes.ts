@@ -1,4 +1,3 @@
-// [BE] src/routes/publicCompany.routes.ts
 import { Router } from "express";
 import * as publicCompanyController from "../controllers/publicCompany.controller.js";
 

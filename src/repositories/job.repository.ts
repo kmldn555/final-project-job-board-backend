@@ -1,4 +1,3 @@
-// [BE] src/repositories/job.repository.ts
 import { Prisma } from "../generated/prisma/client.js";
 import { prisma } from "../lib/prisma.js";
 import { JobListQuery, UpsertJobInput } from "../validators/job.validator.js";

@@ -1,4 +1,3 @@
-// [BE] src/routes/publicJob.routes.ts
 import { Router } from "express";
 import {
   authMiddleware,

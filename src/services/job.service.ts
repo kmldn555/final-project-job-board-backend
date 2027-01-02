@@ -1,4 +1,3 @@
-// [BE] src/services/job.service.ts
 import { ApiError } from "../utils/api-error.js";
 import { buildPaginationMeta } from "../utils/response.util.js";
 import { uploadBufferToCloudinary } from "../config/cloudinary.js";

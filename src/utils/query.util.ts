@@ -1,4 +1,3 @@
-// [BE] src/utils/query.util.ts
 import { Prisma } from "../generated/prisma/client.js";
 import { ApplicantListQuery } from "../validators/applicant.validator.js";
 

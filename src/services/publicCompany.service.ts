@@ -1,4 +1,3 @@
-// [BE] src/services/publicCompany.service.ts
 import { ApiError } from "../utils/api-error.js";
 import { buildPaginationMeta } from "../utils/response.util.js";
 import * as companyRepo from "../repositories/publicCompany.repository.js";

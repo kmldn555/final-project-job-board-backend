@@ -1,4 +1,3 @@
-// [BE] src/repositories/interview.repository.ts
 import { Prisma } from "../generated/prisma/client.js";
 import { prisma } from "../lib/prisma.js";
 import { InterviewListQuery, UpdateInterviewInput } from "../validators/interview.validator.js";

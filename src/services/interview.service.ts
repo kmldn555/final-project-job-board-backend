@@ -1,4 +1,3 @@
-// [BE] src/services/interview.service.ts
 import { ApiError } from "../utils/api-error.js";
 import { buildPaginationMeta } from "../utils/response.util.js";
 import {
